@@ -30,9 +30,19 @@ final class HAKeyedBlob
     {
         $lines = [json_encode($header, self::JSON_FLAGS)];
         foreach ($rows as [$key, $value]) {
-            $lines[] = self::encodeKey((string)$key) . "\t" . json_encode($value, self::JSON_FLAGS | $extraFlags);
+            $lines[] = self::encodeRow((string)$key, $value, $extraFlags);
         }
         return implode("\n", $lines);
+    }
+
+    /**
+     * Eine Eintragszeile ohne Zeilenumbruch (für HAKeyedBuffer, das die Zeilen auf mehrere Buffer verteilt).
+     *
+     * @throws JsonException
+     */
+    public static function encodeRow(string $key, mixed $value, int $extraFlags = 0): string
+    {
+        return self::encodeKey($key) . "\t" . json_encode($value, self::JSON_FLAGS | $extraFlags);
     }
 
     /** Kopfzeile als Array; null, wenn der Blob leer ist oder keinen lesbaren Kopf hat. */

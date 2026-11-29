@@ -94,8 +94,10 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   `getRuntimeProcessingContext`), Signatur aus `buildRuntimeContextSignature`. **Wer den Aufbau der normalisierten
   Entität oder des Topic-Index ändert, gibt `RUNTIME_CONTEXT_MARKER` einen neuen Wert.** Kodiert wird mit
   `JSON_PRESERVE_ZERO_FRACTION`. Test: `check-discovery-device-context-cache.php`.
-- Symcon kürzt einen Buffer über 512 KB; über `RUNTIME_CONTEXT_MAX_BYTES` legt das Discovery-Gerät keinen Blob an.
-  Das klassische Gerät hat seine Grenze noch bei 1 MB (`CONFIGURED_ENTITIES_CACHE_MAX_BYTES`).
+- Beide Caches gehen über `HAKeyedBufferTrait` (`libs/HAKeyedBuffer.php`): Teile unter 256 kB (der Kernel warnt
+  darüber, kürzt über 512 kB und löscht über 1024 kB je Instanz alle Buffer), höchstens `MAX_BYTES` zusammen. **Wer
+  einen Buffer anlegt, der mit den Entitäten wächst, nimmt diesen Weg.** Test: `check-buffer-limits.php`. Offen:
+  Zustands-Cache und die Buffer der Splitter sind nicht gemessen.
 
 ### Variablennamen
 

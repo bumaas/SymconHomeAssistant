@@ -375,14 +375,14 @@ trait HADeviceCoreTrait
         $raw = $this->resolvedConfigRawMemo ?? $this->readResolvedConfigRaw($context);
         $signature = $this->configuredEntitiesSignatureMemo ?? $this->buildConfiguredEntitiesSignature($raw);
 
-        $blob = $this->GetBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE);
-        $decoded = $this->decodeConfiguredEntitiesBlob($blob, $signature);
+        $buffer = $this->openKeyedBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE);
+        $decoded = $this->decodeConfiguredEntitiesBlob($buffer, $signature);
         if ($decoded !== null) {
             // Dedup-Namenszähler zwingend mitrestaurieren — ohne sie würden
             // die Unterscheidungs-Suffixe fehlen und MaintainVariable
             // gleichnamige Variablen umbenennen.
             $this->restoreConfiguredEntitiesBaseNameCounts($decoded['baseNameCounts']);
-            $this->logConfigResolvePerformance($startedAt, true, count($decoded['entities']), strlen($blob));
+            $this->logConfigResolvePerformance($startedAt, true, count($decoded['entities']), $buffer->bytes());
             return $this->rememberConfiguredEntities($decoded['entities']);
         }
 
@@ -430,39 +430,41 @@ trait HADeviceCoreTrait
         $this->resolvedConfigRawMemo ??= $this->readResolvedConfigRaw(__FUNCTION__);
         $this->configuredEntitiesSignatureMemo ??= $this->buildConfiguredEntitiesSignature($this->resolvedConfigRawMemo);
 
-        $blob = $this->GetBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE);
-        $header = $this->decodeConfiguredEntitiesBlobHeader($blob, $this->configuredEntitiesSignatureMemo);
+        $buffer = $this->openKeyedBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE);
+        $header = $this->decodeConfiguredEntitiesBlobHeader($buffer, $this->configuredEntitiesSignatureMemo);
         if ($header === null) {
             return null;
         }
 
         // Bei doppelter entity_id gewinnt das letzte Vorkommen, wie im Index.
-        $row = HAKeyedBlob::row($blob, $entityId);
+        $row = $buffer->row($entityId);
         if ($row === false) {
             return null;
         }
 
         $this->restoreConfiguredEntitiesBaseNameCounts($header['baseNameCounts']);
-        $this->logConfigResolvePerformance($startedAt, true, 1, strlen($blob));
+        $this->logConfigResolvePerformance($startedAt, true, 1, $buffer->bytes());
         return ['row' => $row];
     }
 
-    // Blob-Format siehe HAKeyedBlob (zeilenweise, damit der Zeilenzugriff ohne Volldekodierung auskommt):
+    // Format siehe HAKeyedBuffer (zeilenweise, damit der Zeilenzugriff ohne Volldekodierung auskommt, bei
+    // großen Geräten auf mehrere Buffer verteilt):
     //   Kopf:       {"sig":…,"baseNameCounts":{…}}
     //   je Entität: Schlüssel entity_id, Wert die Konfigurationszeile
-    private function encodeConfiguredEntitiesBlob(array $entities, string $signature, array $counts): string
+    /** @return list<array{0: string, 1: mixed}> */
+    private function buildConfiguredEntitiesRows(array $entities): array
     {
         $rows = [];
         foreach ($entities as $row) {
             $rows[] = [is_array($row) ? (string)($row['entity_id'] ?? '') : '', $row];
         }
-        return HAKeyedBlob::encode(['sig' => $signature, 'baseNameCounts' => $counts], $rows);
+        return $rows;
     }
 
     /** @return array{baseNameCounts: array}|null */
-    private function decodeConfiguredEntitiesBlobHeader(string $blob, string $signature): ?array
+    private function decodeConfiguredEntitiesBlobHeader(?HAKeyedBuffer $buffer, string $signature): ?array
     {
-        $header = HAKeyedBlob::header($blob);
+        $header = $buffer?->header();
         if ($header === null
             || ($header['sig'] ?? null) !== $signature
             || !is_array($header['baseNameCounts'] ?? null)) {
@@ -472,14 +474,14 @@ trait HADeviceCoreTrait
     }
 
     /** @return array{entities: array, baseNameCounts: array}|null */
-    private function decodeConfiguredEntitiesBlob(string $blob, string $signature): ?array
+    private function decodeConfiguredEntitiesBlob(?HAKeyedBuffer $buffer, string $signature): ?array
     {
-        $header = $this->decodeConfiguredEntitiesBlobHeader($blob, $signature);
+        $header = $this->decodeConfiguredEntitiesBlobHeader($buffer, $signature);
         if ($header === null) {
             return null;
         }
 
-        $entities = HAKeyedBlob::rows($blob);
+        $entities = $buffer->rows();
         if ($entities === null) {
             return null;
         }
@@ -508,7 +510,7 @@ trait HADeviceCoreTrait
         $this->configuredEntityRowMemo = [];
         $this->resolvedConfigRawMemo = null;
         $this->configuredEntitiesSignatureMemo = null;
-        $this->SetBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE, '');
+        $this->clearKeyedBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE);
     }
 
     private function readResolvedConfigRaw(string $context): string
@@ -557,22 +559,21 @@ trait HADeviceCoreTrait
     {
         $counts = property_exists($this, 'sharedEntityBaseNameCounts') ? $this->sharedEntityBaseNameCounts : [];
         try {
-            $blob = $this->encodeConfiguredEntitiesBlob($entities, $signature, $counts);
+            $result = $this->writeKeyedBuffer(
+                self::BUFFER_CONFIGURED_ENTITIES_CACHE,
+                ['sig' => $signature, 'baseNameCounts' => $counts],
+                $this->buildConfiguredEntitiesRows($entities)
+            );
         } catch (JsonException) {
-            $this->SetBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE, '');
+            $this->clearKeyedBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE);
             return 0;
         }
 
-        $bytes = strlen($blob);
-        if ($bytes > self::CONFIGURED_ENTITIES_CACHE_MAX_BYTES) {
-            // Größen-Guard: zu großer Blob bleibt Memo-only (Stufe 1 wirkt weiter).
-            $this->SetBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE, '');
-            $this->warnConfiguredEntitiesCacheOversize($bytes);
-            return $bytes;
+        if (!$result['stored']) {
+            // Größen-Guard: zu großer Cache bleibt Memo-only (Stufe 1 wirkt weiter).
+            $this->warnConfiguredEntitiesCacheOversize($result['bytes']);
         }
-
-        $this->SetBuffer(self::BUFFER_CONFIGURED_ENTITIES_CACHE, $blob);
-        return $bytes;
+        return $result['bytes'];
     }
 
     private function warnConfiguredEntitiesCacheOversize(int $bytes): void
@@ -586,7 +587,7 @@ trait HADeviceCoreTrait
         $this->LogMessage(
             sprintf(
                 'Entitäten-Konfigurations-Cache übersteigt %d KB (%d Bytes) — Cache wirkt nur noch pro Ausführung.',
-                intdiv(self::CONFIGURED_ENTITIES_CACHE_MAX_BYTES, 1024),
+                intdiv(HAKeyedBuffer::MAX_BYTES, 1000),
                 $bytes
             ),
             KL_WARNING

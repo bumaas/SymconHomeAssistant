@@ -206,6 +206,30 @@ Eingeführt: 1.10 build 257 und 258.
   `discovery_ems_esp_20261116.json`): Lesezugriffe je Meldung, Gleichheit für jedes Topic der vier Geräte,
   gleiche Werte mit und ohne Cache, geänderte Ankündigung, Blob mit fremder Signatur, beschädigte Zeile,
   Erreichbarkeit, Reload-Fenster. Das klassische Gerät prüft weiter `check-configured-entities-cache.php`.
+- **Build 267:** Ein Anwender mit Z-Wave JS UI (29.11.2026, Forum t/142973 #410) bekam
+  „Buffer 'RuntimeContextCache' is over 256kB“ im Log. In seinem Bundle lagen 5 von 72 Geräten darüber, das größte
+  (121 Entitäten) bei 434 kB. Die Grenzen der Instanz-Buffer, gemessen am selben Tag mit einer Testbibliothek an
+  nuc und Testbox (9.1, Rust-Edition, gleiches Ergebnis wie der offizielle Stub): über 256 kB eine Warnung bei
+  jedem `SetBuffer`, über 512 kB gekürzt auf die letzten 512 kB, über 1024 kB für alle Buffer einer Instanz
+  zusammen löscht der Kernel alle. Die Doku nennt nur 256 kB und 1024 kB je Buffer.
+- Seitdem verteilt `libs/HAKeyedBuffer.php` den Blob auf Teile bis `PART_BYTES` (250.000): Teil 0 unter dem Namen
+  mit Kopf, `_parts` und `_gen`, die weiteren unter `<Name>#<i>`, die Zeilen in ihrer Reihenfolge. Über
+  `MAX_BYTES` (512.000) für alle Teile bleibt nichts liegen, der Rest der 1024 kB gehört den übrigen Buffern.
+  Gemeinsam für beide Familien über `HAKeyedBufferTrait` (`writeKeyedBuffer`, `openKeyedBuffer`,
+  `clearKeyedBuffer`); das klassische Gerät hatte vorher 1 MB erlaubt, darüber hätte der Kernel gekürzt und ab
+  1024 kB in Summe auch den Zustands-Cache gelöscht. Dafür gab es keinen Fall: Die größte `ResolvedConfig` am nuc
+  hat 70 kB.
+- Verworfen: die Grenze auf 256 kB senken (die großen Geräte bauten wieder je Meldung alles neu auf, genau der
+  Rückstau von build 258) und den Blob nur verkleinern (die drei Verfügbarkeits-Topics stehen bei jeder Entität,
+  ein Drittel des Blobs; einmal je Gerät brächte 434 auf rund 340 kB, reicht also nicht). Die Zeilen nach Schlüssel
+  zu streuen hätte weniger Bytes je Meldung gelesen, aber die Reihenfolge für `rows()` gekostet; gelesen werden je
+  Meldung höchstens alle Teile, also nicht mehr als vorher der eine Blob.
+- Ein Leser sucht einen Schlüssel vom letzten Teil zum ersten (letztes Vorkommen gewinnt, wie bisher). Ein Teil
+  mit anderer `_gen` (ein zweiter Schreiber kam dazwischen) gilt als beschädigt, dann baut die Meldung voll auf.
+  Teil 0 wird zuletzt geschrieben, überzählige Teile eines früheren Stands vorher gelöscht. Beide Marker auf
+  `b267`, damit alte Einzelblobs neu geschrieben werden.
+- Test: `tests/check-buffer-limits.php` (Fixture `discovery_zwavejs_gross_20261126.json`, das Gerät des Anwenders):
+  vor dem Fix 4 rote Prüfungen, danach 20 grün.
 
 ### Variablennamen
 

@@ -69,6 +69,7 @@ class HomeAssistantDevice extends IPSModuleStrict implements HADeviceConstants
     use HAEntityNormalizationTrait;
     use HADeviceEntityNormalizationTrait;
     use HAEntityStoreTrait;
+    use HAKeyedBufferTrait;
     use HAVariableMappingTrait;
     use HAAttributeActionMappingTrait;
     use HASupportedFeaturesTrait;

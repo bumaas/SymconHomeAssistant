@@ -291,6 +291,15 @@ und Treiber. Raumname (in Gerätenamen und Topics), Home-ID des Z-Wave-Netzes
 (`0x00000001`) und Instanz-IDs (Splitter 10000, MQTT Client 10001) ersetzt. Der Dimmer kündigt sich im
 Standard-Schema mit `state_value_template`, Skala 99 und `on_command_type: brightness` an. Grundlage von `check-discovery-light-basic.php` (Teile 6 bis 8).
 
+## Großes Gerät aus Z-Wave JS UI (`discovery_zwavejs_gross_20261126.json`)
+
+Aus einem **Anwender-Bundle** (26.11.2026, Gesamt-Cache), **neutralisiert** mit `tools/fixture_buffer_limits.php`:
+nur das größte Gerät des Bundles (Aeon Labs Dual Nano Switch ZW132, Node 193) mit allen 121 Ankündigungen und den
+124 Meldungen ihrer Topics. Raumname, Gerätename und Home-ID durch Platzhalter **gleicher Länge** ersetzt
+(`LagerraumOst1`, `Fensteraktor1`, `0x00000001`), damit der Verarbeitungskontext so groß bleibt wie beim Anwender
+(433.825 Bytes); vom Kopf des Bundles bleiben Format, Version, Exportzeit und die `referenced_topics` des Geräts. Grundlage von
+`check-buffer-limits.php`.
+
 - `configurator_statestream_20261127.txt`
   - Quelle: Debug-Datei des MQTT Client am nuc (27.11.2026), 40 Zeilen „MQTT:RX:PUBLISH“ des statestream zu einer
     Steckdose, unverändert

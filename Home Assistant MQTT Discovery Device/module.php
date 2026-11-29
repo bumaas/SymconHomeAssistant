@@ -16,6 +16,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
     use HASharedPresentationTrait;
     use HALegacyVariableMigrationTrait;
     use HAMqttDiscoveryParentClientTrait;
+    use HAKeyedBufferTrait;
 
     private HAMqttDiscoveryParser $parser;
     private HAMqttDiscoveryGrouping $grouping;
@@ -24,12 +25,12 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
     // bei jeder MQTT-Message die komplette Gerätedefinition neu dekodiert/normalisiert.
     private ?array $runtimeProcessingContextCache = null;
 
-    // Derselbe Kontext im Instanz-Buffer (Format HAKeyedBlob), weil das Memo oben eine PHP-Ausführung nicht
-    // überlebt. Der Marker gehört in die Signatur: Ändert sich der Aufbau der Entitäten oder des Index, bekommt
-    // er einen neuen Wert, damit ein Blob des alten Codes nach einem Update nicht weiter gilt.
+    // Derselbe Kontext im Instanz-Buffer (Format HAKeyedBuffer, bei großen Geräten auf mehrere Buffer verteilt),
+    // weil das Memo oben eine PHP-Ausführung nicht überlebt. Der Marker gehört in die Signatur: Ändert sich der
+    // Aufbau der Entitäten oder des Index, bekommt er einen neuen Wert, damit ein Blob des alten Codes nach einem
+    // Update nicht weiter gilt.
     private const string BUFFER_RUNTIME_CONTEXT = 'RuntimeContextCache';
-    private const string RUNTIME_CONTEXT_MARKER = 'b258';
-    private const int RUNTIME_CONTEXT_MAX_BYTES = 500000;
+    private const string RUNTIME_CONTEXT_MARKER = 'b267';
     private const array TOPIC_INDEX_BUCKETS = ['warnings', 'state', 'attributes', 'availability', 'climate', 'light'];
     private const array EMPTY_TOPIC_INDEX = [
         'topics' => [], 'warnings' => [], 'state' => [], 'attributes' => [], 'availability' => [], 'climate' => [], 'light' => []
@@ -238,7 +239,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         ]);
         parent::ApplyChanges();
         $this->runtimeProcessingContextCache = null;
-        $this->SetBuffer(self::BUFFER_RUNTIME_CONTEXT, '');
+        $this->clearKeyedBuffer(self::BUFFER_RUNTIME_CONTEXT);
         $this->SetTimerInterval(self::TIMER_DEFERRED_APPLY, 0);
         $this->syncParentStatusMessageRegistration();
         if (!$this->isKernelReady()) {
@@ -874,8 +875,8 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
      */
     private function readTopicSliceFromBuffer(string $topic, string $signature): ?array
     {
-        $blob = $this->GetBuffer(self::BUFFER_RUNTIME_CONTEXT);
-        $header = HAKeyedBlob::header($blob);
+        $buffer = $this->openKeyedBuffer(self::BUFFER_RUNTIME_CONTEXT);
+        $header = $buffer?->header();
         if ($header === null || ($header['sig'] ?? null) !== $signature || !is_array($header['baseNameCounts'] ?? null)) {
             return null;
         }
@@ -883,7 +884,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         $lookup = [];
         $topicIndex = self::EMPTY_TOPIC_INDEX;
         try {
-            $buckets = HAKeyedBlob::row($blob, 't:' . $topic);
+            $buckets = $buffer->row('t:' . $topic);
             if ($buckets === false) {
                 return null;
             }
@@ -897,7 +898,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
                     if (isset($lookup[$key])) {
                         continue;
                     }
-                    $entity = HAKeyedBlob::row($blob, 'e:' . $key);
+                    $entity = $buffer->row('e:' . $key);
                     if ($entity === false) {
                         return null;
                     }
@@ -935,23 +936,19 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
             $rows[] = ['e:' . $key, $entity];
         }
 
+        // Kommazahlen ohne Nachkommaanteil müssen Kommazahlen bleiben (min, max, step), sonst gliche der Ausschnitt
+        // aus dem Buffer nicht dem aus dem vollen Aufbau. Über HAKeyedBuffer::MAX_BYTES bleibt es beim Aufbau je
+        // Meldung (Grenzen des Kernels siehe HAKeyedBuffer).
         try {
-            // Kommazahlen ohne Nachkommaanteil müssen Kommazahlen bleiben (min, max, step), sonst gliche der
-            // Ausschnitt aus dem Buffer nicht dem aus dem vollen Aufbau.
-            $blob = HAKeyedBlob::encode(
+            $this->writeKeyedBuffer(
+                self::BUFFER_RUNTIME_CONTEXT,
                 ['sig' => $context['signature'], 'baseNameCounts' => $context['baseNameCounts']],
                 $rows,
                 JSON_PRESERVE_ZERO_FRACTION
             );
         } catch (JsonException) {
-            $blob = '';
+            $this->clearKeyedBuffer(self::BUFFER_RUNTIME_CONTEXT);
         }
-        // Symcon kürzt einen Buffer über 512 KB auf die neuesten 512 KB; dem Blob fehlte dann der Kopf und jede
-        // Meldung schriebe ihn neu. Darüber bleibt es beim Aufbau je Meldung.
-        if (strlen($blob) > self::RUNTIME_CONTEXT_MAX_BYTES) {
-            $blob = '';
-        }
-        $this->SetBuffer(self::BUFFER_RUNTIME_CONTEXT, $blob);
     }
 
     private function getConfiguredEntities(): array
