@@ -95,7 +95,8 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   Entität oder des Topic-Index ändert, gibt `RUNTIME_CONTEXT_MARKER` einen neuen Wert.** Kodiert wird mit
   `JSON_PRESERVE_ZERO_FRACTION`. Test: `check-discovery-device-context-cache.php`.
 - Beide Caches gehen über `HAKeyedBufferTrait` (`libs/HAKeyedBuffer.php`): Teile unter 256 kB (der Kernel warnt
-  darüber, kürzt über 512 kB und löscht über 1024 kB je Instanz alle Buffer), höchstens `MAX_BYTES` zusammen. **Wer
+  darüber, kürzt über 512 kB und löscht über 1024 kB je Instanz alle Buffer), höchstens `MAX_BYTES` zusammen,
+  darüber nur ein Merker mit dem Kopf (`_tooLarge`, kodiert wird einmal je Stand). **Wer
   einen Buffer anlegt, der mit den Entitäten wächst, nimmt diesen Weg.** Test: `check-buffer-limits.php`. Offen:
   Zustands-Cache und die Buffer der Splitter sind nicht gemessen.
 

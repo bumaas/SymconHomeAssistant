@@ -230,6 +230,14 @@ Eingeführt: 1.10 build 257 und 258.
   `b267`, damit alte Einzelblobs neu geschrieben werden.
 - Test: `tests/check-buffer-limits.php` (Fixture `discovery_zwavejs_gross_20261126.json`, das Gerät des Anwenders):
   vor dem Fix 4 rote Prüfungen, danach 20 grün.
+- **Build 268** (Review 27.11.2026, Befund 2): Passt ein Kontext nicht in die Buffer, legt `writeKeyedBuffer` einen
+  Merker ab (Kopf des Aufrufers plus `_tooLarge`). Findet der nächste Aufruf ihn mit demselben Kopf, kodiert er
+  nichts und sucht keine Reste; `open()` liest den Merker als „kein Cache“. Vorher kodierte jede Meldung den ganzen
+  Blob, verwarf ihn und rief seit build 267 auch `GetBufferList()`. Gemessen im Harness am Gerät `ebusd__700` (476
+  Entitäten, Kontext 1,1 MB, Fixture `ha_mqtt_discovery_bundle_ebusd.json`): 81 auf 76 ms je Meldung. Der Rest ist
+  der volle Aufbau, den ein Gerät dieser Größe bei jeder Meldung braucht. Offen: ihn zu verkleinern (die drei
+  Verfügbarkeits-Topics stehen bei jeder Entität). Am nuc hat kein Discovery-Gerät mehr als 62 Variablen.
+  Test: `check-buffer-limits.php` Teil 7, vor dem Fix 2 rote Prüfungen, danach 28 grün.
 
 ### Variablennamen
 

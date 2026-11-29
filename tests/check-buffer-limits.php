@@ -234,9 +234,63 @@ pruefe($hatWeg, 'Gemeinsamer Weg writeKeyedBuffer vorhanden', get_parent_class($
 if ($hatWeg) {
     $ergebnis = $f->rufe('writeKeyedBuffer', 'ProbeZuGross', ['sig' => 'x'], $zeilen);
     pruefe($ergebnis['stored'] === false && $ergebnis['bytes'] > 600000, 'Zu großer Inhalt wird nicht abgelegt', json_encode($ergebnis));
-    $nachher = puffergroessen($g);
+    $nachher = array_filter(puffergroessen($g), static fn(string $n): bool => !str_starts_with($n, 'ProbeZuGross'), ARRAY_FILTER_USE_KEY);
     pruefe($nachher === $vorher, 'Die übrigen Buffer der Instanz bleiben unverändert', beschreibe($nachher));
+    $probe = array_filter(puffergroessen($g), static fn(string $n): bool => str_starts_with($n, 'ProbeZuGross'), ARRAY_FILTER_USE_KEY);
+    pruefe(array_sum($probe) < 20000, 'Vom zu großen Inhalt bleibt höchstens ein kleiner Merker', beschreibe($probe));
 }
+
+// --- Teil 7: Ein Gerät über der Grenze kodiert seinen Kontext nur einmal je Stand, nicht bei jeder Meldung.
+// Review 27.11.2026, Befund 2: Bis build 267 baute jede Meldung den ganzen Blob, um ihn gleich zu verwerfen, und
+// suchte dann über GetBufferList nach Resten. Fixture: ha_mqtt_discovery_bundle_ebusd.json (eigene Anlage, 10.05.2026),
+// Gerät ebusd__700 mit 476 Entitäten, Kontext rund 1,1 MB.
+$ebusd = json_decode((string)file_get_contents(__DIR__ . '/fixtures/ha_mqtt_discovery_bundle_ebusd.json'), true, 512, JSON_THROW_ON_ERROR);
+$ebusdMeldungen = [];
+foreach ($ebusd['topic_payloads'] as $satz) {
+    if (str_starts_with($satz['topic'], 'ebusd/700/')) {
+        $ebusdMeldungen[] = [$satz['topic'], $text($satz['payload'])];
+    }
+}
+DiscoveryDeviceHarness::$splitterAntwort = antwort($ebusd['discovery_configs']);
+$g = neueFensterInstanz(DiscoveryDeviceHarness::class);
+IPS_ConnectInstance($g->id(), $splitter->id());
+$g->SetProperty('DeviceID', 'ebusd__700');
+neueAusfuehrung($g)->ApplyChanges();
+$f = neueAusfuehrung($g);
+$anzahl = count($f->rufe('getConfiguredEntities'));
+pruefe($anzahl > 400 && count($ebusdMeldungen) >= 2, 'Fixture: ebusd__700 mit über 400 Entitäten und Meldungen', "$anzahl Entitäten, " . count($ebusdMeldungen) . ' Meldungen');
+
+melde($g, $ebusdMeldungen[0][0], $ebusdMeldungen[0][1]);
+$alle = puffergroessen($g);
+pruefe(max($alle ?: [0]) < WARNGRENZE && array_sum($alle) < SUMMENGRENZE, 'Gerät über der Grenze: alle Buffer bleiben klein', beschreibe($alle));
+$merker = $g->puffer(PUFFER);
+$kopf = HAKeyedBlob::header($merker);
+pruefe(is_array($kopf) && isset($kopf['sig']) && strlen($merker) < 20000, 'Gerät über der Grenze: im Buffer liegt nur ein Merker mit dem Kopf', strlen($merker) . ' Bytes');
+
+DiscoveryDeviceHarness::$pufferSchreibvorgaenge = [];
+DiscoveryDeviceHarness::$pufferListen = 0;
+melde($g, $ebusdMeldungen[1][0], $ebusdMeldungen[1][1]);
+$geschrieben = array_sum(array_filter(DiscoveryDeviceHarness::$pufferSchreibvorgaenge, static fn(string $n): bool => str_starts_with($n, PUFFER), ARRAY_FILTER_USE_KEY));
+pruefe($geschrieben === 0 && DiscoveryDeviceHarness::$pufferListen === 0, 'Gerät über der Grenze: die nächste Meldung schreibt den Kontext nicht und sucht keine Reste',
+    "$geschrieben SetBuffer, " . DiscoveryDeviceHarness::$pufferListen . ' GetBufferList');
+pruefe($g->puffer(PUFFER) === $merker, 'Gerät über der Grenze: der Merker bleibt stehen', strlen($g->puffer(PUFFER)) . ' Bytes');
+
+// Mit und ohne Merker dieselben Werte.
+$ohne = neueFensterInstanz(DiscoveryDeviceHarness::class);
+IPS_ConnectInstance($ohne->id(), $splitter->id());
+$ohne->SetProperty('DeviceID', 'ebusd__700');
+neueAusfuehrung($ohne)->ApplyChanges();
+foreach ($ebusdMeldungen as [$t, $p]) {
+    melde($g, $t, $p);
+    $ohne->pufferVerwerfen();
+    melde($ohne, $t, $p);
+}
+$belegt = count(array_filter(werte($g), static fn(mixed $w): bool => $w !== 0 && $w !== 0.0 && $w !== '' && $w !== false));
+pruefe(werte($g) === werte($ohne) && $belegt > 5, count($ebusdMeldungen) . ' Meldungen ergeben mit und ohne Merker dieselben Werte', count(werte($g)) . ' Variablen, ' . $belegt . ' belegt');
+
+// Nach dem Übernehmen gilt der Merker nicht mehr, die erste Meldung prüft neu.
+neueAusfuehrung($g)->ApplyChanges();
+pruefe(kontextpuffer($g) === [], 'Nach dem Übernehmen ist auch der Merker verworfen', beschreibe(kontextpuffer($g)));
 
 DiscoveryDeviceHarness::$splitterAntwort = null;
 DiscoveryDeviceHarness::$topicPayloadAntwort = null;

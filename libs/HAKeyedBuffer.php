@@ -28,6 +28,7 @@ final class HAKeyedBuffer
     private const string KEY_GEN = '_gen';
     private const string KEY_PARTS = '_parts';
     private const string KEY_PART = '_part';
+    private const string KEY_TOO_LARGE = '_tooLarge';
 
     /** @var array<int, string> geladene Teile */
     private array $parts;
@@ -96,12 +97,44 @@ final class HAKeyedBuffer
         return ['parts' => $tooLarge ? null : $parts, 'bytes' => $bytes];
     }
 
-    /** Öffnet den Inhalt zum Lesen; null, wenn Teil 0 leer ist oder keinen lesbaren Kopf hat. */
+    /**
+     * Merker für einen Inhalt, der nicht in die Buffer passt: nur der Kopf des Aufrufers und die Bytes. Liegt er mit
+     * demselben Kopf schon da, muss der Schreiber den Inhalt nicht erneut kodieren (ein Gerät über der Grenze baut
+     * sonst je Meldung den ganzen Blob, um ihn gleich wieder zu verwerfen).
+     *
+     * @throws JsonException
+     */
+    public static function tooLargeMarker(array $header, int $bytes): string
+    {
+        return HAKeyedBlob::encode($header + [self::KEY_TOO_LARGE => $bytes], []);
+    }
+
+    /** Bytes aus dem Merker in Teil 0, wenn er zum Kopf passt; sonst null. */
+    public static function tooLargeBytes(string $first, array $header): ?int
+    {
+        $stored = HAKeyedBlob::header($first);
+        if ($stored === null || !is_int($stored[self::KEY_TOO_LARGE] ?? null)) {
+            return null;
+        }
+        $bytes = $stored[self::KEY_TOO_LARGE];
+        unset($stored[self::KEY_TOO_LARGE]);
+        try {
+            $same = HAKeyedBlob::encode($stored, []) === HAKeyedBlob::encode($header, []);
+        } catch (JsonException) {
+            return null;
+        }
+        return $same ? $bytes : null;
+    }
+
+    /** Öffnet den Inhalt zum Lesen; null, wenn Teil 0 leer ist, keinen lesbaren Kopf hat oder ein Merker ist. */
     public static function open(Closure $get, string $name): ?self
     {
         $first = $get($name);
         $header = HAKeyedBlob::header($first);
         if ($header === null) {
+            return null;
+        }
+        if (array_key_exists(self::KEY_TOO_LARGE, $header)) {
             return null;
         }
         $count = $header[self::KEY_PARTS] ?? 1;
@@ -190,7 +223,7 @@ trait HAKeyedBufferTrait
 
     /**
      * Legt Kopf und Zeilen ab. Über HAKeyedBuffer::MAX_BYTES, oder wenn eine Zeile allein nicht in einen Teil passt,
-     * bleibt nichts liegen, auch kein älterer Stand.
+     * bleibt nur ein Merker mit dem Kopf liegen; ein weiterer Aufruf mit demselben Kopf kodiert dann nichts.
      *
      * @param iterable<array{0: string, 1: mixed}> $rows
      * @return array{stored: bool, bytes: int}
@@ -198,10 +231,16 @@ trait HAKeyedBufferTrait
      */
     private function writeKeyedBuffer(string $name, array $header, iterable $rows, int $extraFlags = 0): array
     {
+        $known = HAKeyedBuffer::tooLargeBytes($this->GetBuffer($name), $header);
+        if ($known !== null) {
+            return ['stored' => false, 'bytes' => $known];
+        }
+
         $packed = HAKeyedBuffer::pack($header, $rows, $extraFlags);
         $parts = $packed['parts'];
         if ($parts === null || $packed['bytes'] > HAKeyedBuffer::MAX_BYTES) {
             $this->clearKeyedBuffer($name);
+            $this->SetBuffer($name, HAKeyedBuffer::tooLargeMarker($header, $packed['bytes']));
             return ['stored' => false, 'bytes' => $packed['bytes']];
         }
 

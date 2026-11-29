@@ -494,10 +494,23 @@ trait FensterRahmenTrait
         return parent::GetBuffer($Name);
     }
 
+    /** @var array<string, int> SetBuffer-Aufrufe des Moduls je Buffername (Kosten im heißen Pfad). */
+    public static array $pufferSchreibvorgaenge = [];
+
+    /** GetBufferList-Aufrufe des Moduls je Rahmenklasse. */
+    public static int $pufferListen = 0;
+
     protected function SetBuffer(string $Name, string $Data): bool
     {
         self::$fensterPuffer[$this->InstanceID][$Name] = true;
+        self::$pufferSchreibvorgaenge[$Name] = (self::$pufferSchreibvorgaenge[$Name] ?? 0) + 1;
         return parent::SetBuffer($Name, $Data);
+    }
+
+    protected function GetBufferList(): array
+    {
+        self::$pufferListen++;
+        return parent::GetBufferList();
     }
 
     /** Kernel-Neustart oder Neuladen: Alle Instanz-Buffer sind weg, Attribute bleiben. */
