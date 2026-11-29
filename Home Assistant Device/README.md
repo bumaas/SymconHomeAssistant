@@ -37,7 +37,7 @@ Stellt ein einzelnes Gerät aus einer bestehenden Home-Assistant-Installation in
 - Bestehende Home-Assistant-Installation als Quelle des Geräts.
 - `DeviceID` ist der fachliche Schlüssel; die Entity-Konfiguration wird zur Laufzeit aus Home Assistant aufgelöst.
 - Home Assistant `mqtt_statestream` ist aktiv.
-- `mqtt_statestream.base_topic` passt zu `MQTTBaseTopic`.
+- `mqtt_statestream.base_topic` passt zu `MQTTBaseTopic` des Splitters. Das Device übernimmt das Base-Topic von dort; welche Abos der MQTT Client sonst noch hat und in welcher Reihenfolge, spielt keine Rolle.
 
 ## 3. Installation
 

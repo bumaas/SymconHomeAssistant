@@ -982,24 +982,15 @@ class HomeAssistantDevice extends IPSModuleStrict implements HADeviceConstants
     // --- Private Hilfsmethoden (Business Logic) ---
 
     /**
-     * Ermittelt das BaseTopic.
-     * Priorität: 1. Automatisch vom Parent, 2. gespeichertes Attribut
+     * Ermittelt das BaseTopic: MQTTBaseTopic des Splitters, ohne Parent das gespeicherte Attribut.
+     * Die Abos des MQTT Client zählen nicht; dort stehen oft weitere Topics, in beliebiger Reihenfolge.
      */
     private function determineBaseTopic(): string
     {
         $baseTopic = $this->ReadAttributeString('MQTTBaseTopic');
-        $instance  = IPS_GetInstance($this->InstanceID);
-        $parentID  = $instance['ConnectionID'];
-
-        // Normalfall: Subscriptions am IO des Splitters auslesen.
+        $parentID  = IPS_GetInstance($this->InstanceID)['ConnectionID'];
         if ($parentID > 0) {
             $baseTopic = $this->readBaseTopicFromParentProperty($parentID, $baseTopic);
-
-            $parent = IPS_GetInstance($parentID);
-            $ioID   = (int)($parent['ConnectionID'] ?? 0);
-            if ($ioID > 0) {
-                $baseTopic = $this->readBaseTopicFromSubscriptions($ioID, $baseTopic);
-            }
         }
 
         return $baseTopic;
@@ -1013,32 +1004,6 @@ class HomeAssistantDevice extends IPSModuleStrict implements HADeviceConstants
             $currentBase = $parentBase;
             $this->WriteAttributeString('MQTTBaseTopic', $currentBase);
             $this->debugExpert('Config', 'Base Topic vom Parent übernommen: ' . $currentBase);
-        }
-        return $currentBase;
-    }
-
-    private function readBaseTopicFromSubscriptions(int $instanceId, string $currentBase): string
-    {
-        $subscriptions = (string)@IPS_GetProperty($instanceId, 'Subscriptions');
-        if ($subscriptions === '') {
-            return $currentBase;
-        }
-
-        // Fremde Instanz-Property: ein defektes JSON darf ApplyChanges nicht abbrechen.
-        try {
-            $json = json_decode($subscriptions, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            $this->debugExpert('Config', 'Subscriptions des MQTT-IO sind kein gültiges JSON: ' . $e->getMessage(), ['InstanceID' => $instanceId]);
-            return $currentBase;
-        }
-        // Das erste Subscription-Topic wird als Basetopic interpretiert.
-        if (is_array($json) && count($json) > 0 && isset($json[0]['Topic'])) {
-            $newTopic = rtrim($json[0]['Topic'], '/#');
-            if ($newTopic !== '' && $newTopic !== $currentBase) {
-                $currentBase = $newTopic;
-                $this->WriteAttributeString('MQTTBaseTopic', $currentBase);
-                $this->debugExpert('Config', 'Base Topic automatisch aktualisiert: ' . $currentBase);
-            }
         }
         return $currentBase;
     }

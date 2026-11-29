@@ -27,6 +27,15 @@ hier „ein Anwender“, mit Datum und dem öffentlichen Forenbeitrag, falls es 
   über 100 ms je zehn Minuten: bei Meldungen, die kein Gerät braucht, 1,8 statt 11,9, bei Meldungen mit Empfänger
   19,6 statt 27,8 (eine Stunde vorher gegen elf Minuten danach). Die verbleibenden liegen in den Geräten.
   Test: `tests/check-configurator-receive-filter.php` (Fixture `configurator_statestream_20261127.txt`).
+- **Base-Topic nur vom Splitter.** Das Device übernahm seit der ersten Version zwar `MQTTBaseTopic` des Splitters,
+  überschrieb es danach aber mit dem ersten Abo des MQTT Client (`readBaseTopicFromSubscriptions`, `rtrim(…, '/#')`).
+  Ein Anwender (29.11.2026, t/142973 #412) hatte nach dem Umzug auf Mosquitto ein anderes Abo vor
+  `homeassistant/#`. Filter und `set`-Topics seiner Devices lagen danach unter dem fremden Topic, die Werte blieben
+  stehen, Splitter und Selbsttest waren gesund (der Selbsttest prüft, ob irgendein Abo das Base-Topic abdeckt). Die
+  Entity las schon immer nur den Splitter. Seit build 271 gilt das auch für das Device; ohne Parent bleibt das
+  zuletzt gespeicherte Attribut. Der Test hängt das echte Device an einen echten Splitter über einer Attrappe des
+  MQTT Client (Abo-Format vom nuc). Vor dem Fix 11 von 16 Prüfungen rot.
+  Test: `tests/check-device-base-topic.php`.
 
 ### Reload-Fenster
 

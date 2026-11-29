@@ -34,6 +34,8 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   der Splitter selbst per REST aus; MQTT nur bei einem echten Command-Pfad.
 - **Jedes Kind des Splitters setzt einen Empfangsfilter**, auch eines, das keine Meldungen auswertet (Konfigurator:
   `^$` in `ApplyChanges`); sonst stellt der Kernel ihm jede Meldung zu. Test: `check-configurator-receive-filter.php`.
+- Das Base-Topic kommt für Device und Entity allein aus `MQTTBaseTopic` des Splitters, nie aus den Abos des MQTT
+  Client (dort stehen weitere Topics in beliebiger Reihenfolge). Test: `check-device-base-topic.php`.
 
 ### Reload-Fenster
 
