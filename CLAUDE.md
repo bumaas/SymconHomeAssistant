@@ -348,6 +348,12 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
 - Die Spalte „Modus“ der Entitätenliste prüft mit `create_var = true` (`buildEntityAccessModeLabel`).
 - Test: `check-discovery-light-basic.php`.
 
+### Helligkeit bei ausgeschaltetem Licht
+
+- Ist ein Licht aus, steht seine Helligkeit auf 0, in beiden Schemata und wie bei der klassischen Bridge
+  (`syncLightBrightnessToState`). Die letzte liegt je Licht im Buffer `LastBrightness_<Ident>`; **wer die Helligkeit
+  eines Lichts schreibt, merkt sie dort** (`rememberLightBrightness`). Test: `check-discovery-light-off-brightness.php`.
+
 ### Debug des Geräts
 
 - Mit erweitertem Debug zeigt das Gerät jede Meldung („Eingangsdaten“, `debugIncomingMessage()`, für Device, Entity

@@ -55,6 +55,8 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
 
     private const string ATTR_LAST_MQTT_MESSAGE = 'LastMQTTMessage';
     private const string BUFFER_LAST_MQTT_TOUCH = 'LastMqttTouchEpoch';
+    // Je Licht ein Buffer mit der zuletzt bekannten Helligkeit (Name: Präfix + Ident der Helligkeitsvariable).
+    private const string BUFFER_LAST_BRIGHTNESS_PREFIX = 'LastBrightness_';
     private const int LAST_MQTT_THROTTLE_SEC = 5;
     private const string ATTR_AVAILABILITY_STATE = 'AvailabilityState';
     private const string ATTR_RESOLVED_DEVICE_DEFINITION = 'ResolvedDeviceDefinition';
@@ -516,6 +518,9 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         );
 
         if ($this->ReadPropertyBoolean(self::PROP_EMULATE_STATUS)) {
+            if ($attribute === 'brightness' && is_numeric($Value)) {
+                $this->rememberLightBrightness($Ident, (int)round((float)$Value));
+            }
             $this->emulateOptimisticStatus($Ident, $Value);
         }
     }
@@ -613,6 +618,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         $this->sendMqttMessage($light['brightness_command_topic'], $payload, (int)$entity['qos'], (bool)$entity['retain']);
 
         if ($this->ReadPropertyBoolean(self::PROP_EMULATE_STATUS) || $entity['optimistic'] || $light['brightness_state_topic'] === '') {
+            $this->rememberLightBrightness($Ident, $brightness);
             $this->emulateOptimisticStatus($Ident, $brightness);
         }
     }
@@ -672,12 +678,16 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         }
 
         // HA (async_turn_on): Mit on_command_type „brightness“ sendet Einschalten nur die Helligkeit, die zuletzt
-        // bekannte oder 255 (Z-Wave JS UI: targetValue statt ON).
+        // bekannte oder 255 (Z-Wave JS UI: targetValue statt ON). Die zuletzt bekannte ist die gemerkte, die Variable
+        // steht bei „aus“ auf 0; sie zählt nur noch für Bestandsinstanzen, die noch nichts gemerkt haben.
         if ($this->hasBasicSchemaBrightness($entity) && $entity['light']['on_command_type'] === 'brightness'
             && $this->coerceBooleanActionValue($Value) === true) {
             $brightnessIdent = $this->buildLightAttributeIdent((string)($entity['ident_prefix'] ?? $entity['ident']), 'brightness');
-            $brightnessId = @$this->GetIDForIdent($brightnessIdent);
-            $brightness = $brightnessId !== false ? $this->coerceBasicSchemaBrightness(GetValue($brightnessId)) : 0;
+            $brightness = $this->recallLightBrightness($brightnessIdent);
+            if ($brightness === 0) {
+                $brightnessId = @$this->GetIDForIdent($brightnessIdent);
+                $brightness = $brightnessId !== false ? $this->coerceBasicSchemaBrightness(GetValue($brightnessId)) : 0;
+            }
             $brightness = $brightness > 0 ? $brightness : 255;
             $payload = $this->buildBasicSchemaBrightnessPayload($brightnessIdent, $entity, $brightness);
             if ($payload === null) {
@@ -2844,12 +2854,16 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         return $template === null || ($template['supported'] ?? false);
     }
 
-    private function applyLightRuntimeAttributes(array $entity, string $payload): void
+    // Liefert true, wenn die Meldung eine Helligkeit trug und sie gezeigt wurde. Bei ausgeschaltetem Licht merkt
+    // sich das Gerät die Helligkeit nur (Zigbee2MQTT meldet sie auch bei „aus“ mit). $on = null fragt die Variable.
+    private function applyLightRuntimeAttributes(array $entity, string $payload, ?bool $on = null): bool
     {
         $runtimeAttributes = $this->extractLightAttributesFromPayload($entity, $payload);
         if ($runtimeAttributes === []) {
-            return;
+            return false;
         }
+        $on ??= $this->isLightShownAsOn($entity);
+        $brightnessShown = false;
 
         $context = $this->buildLightAttributeContext($entity, $runtimeAttributes);
         $this->maintainLightAttributeVariables($entity, $context, $this->getEntityBasePosition($entity));
@@ -2869,8 +2883,18 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
                 continue;
             }
 
+            if ($attribute === 'brightness') {
+                $this->rememberLightBrightness($ident, (int)$storedValue);
+                if (!$on) {
+                    continue;
+                }
+                $brightnessShown = true;
+            }
+
             $this->setReceivedValue($ident, $storedValue);
         }
+
+        return $brightnessShown;
     }
 
     private function shouldCreateLightAttribute(string $attribute, array $context): bool
@@ -3912,7 +3936,11 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
             }
             $this->setReceivedValue($ident, $boolValue);
             if ($component === HALightDefinitions::DOMAIN) {
-                $this->applyLightRuntimeAttributes($entity, $payload);
+                // Liefert dieselbe Meldung die Helligkeit (JSON-Schema im Zustand, Standard-Schema am selben Topic wie
+                // bei Z-Wave JS UI), schreibt sie deren Auswertung; die gemerkte käme sonst kurz davor in die Variable.
+                $brightnessInMessage = $this->applyLightRuntimeAttributes($entity, $payload, $boolValue)
+                    || ($this->hasBasicSchemaBrightness($entity) && $this->getBasicSchemaBrightnessStateTopic($entity) === $topic);
+                $this->syncLightBrightnessToState($entity, $boolValue, !$brightnessInMessage);
             }
             return;
         }
@@ -4007,7 +4035,67 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         }
 
         // Python rundet bei ,5 zur geraden Zahl, in PHP PHP_ROUND_HALF_EVEN.
-        $this->setReceivedValue($ident, (int)min(round((float)$value / $entity['light']['brightness_scale'] * 255, 0, PHP_ROUND_HALF_EVEN), 255));
+        $brightness = (int)min(round((float)$value / $entity['light']['brightness_scale'] * 255, 0, PHP_ROUND_HALF_EVEN), 255);
+        $this->rememberLightBrightness($ident, $brightness);
+        if ($this->isLightShownAsOn($entity)) {
+            $this->setReceivedValue($ident, $brightness);
+        }
+    }
+
+    // Die Helligkeit eines ausgeschalteten Lichts steht auf 0, wie bei der klassischen Bridge und in der Anzeige von
+    // HA. HA behält die letzte Helligkeit intern und blendet sie bei „aus“ nur aus. Hier liegt sie je Licht in einem
+    // eigenen Buffer: ein einzelner Wert, kein Lesen-Ändern-Schreiben eines gemeinsamen Bestands.
+    private function rememberLightBrightness(string $brightnessIdent, int $brightness): void
+    {
+        $buffer = self::BUFFER_LAST_BRIGHTNESS_PREFIX . $brightnessIdent;
+        if ($brightness > 0 && $this->GetBuffer($buffer) !== (string)$brightness) {
+            $this->SetBuffer($buffer, (string)$brightness);
+        }
+    }
+
+    private function recallLightBrightness(string $brightnessIdent): int
+    {
+        return (int)$this->GetBuffer(self::BUFFER_LAST_BRIGHTNESS_PREFIX . $brightnessIdent);
+    }
+
+    // Ohne Hauptvariable gibt es keinen Zustand, dann gilt die Helligkeit wie gemeldet.
+    private function isLightShownAsOn(array $entity): bool
+    {
+        $variableId = @$this->GetIDForIdent($entity['ident']);
+        return $variableId === false || GetValue($variableId) === true;
+    }
+
+    // Gleicht die Helligkeitsvariable an den Zustand an: aus zeigt 0, an die gemerkte Helligkeit. $restore = false,
+    // wenn die Helligkeit aus derselben Meldung kommt.
+    private function syncLightBrightnessToState(array $entity, bool $on, bool $restore = true): void
+    {
+        $ident = $this->buildLightAttributeIdent((string)($entity['ident_prefix'] ?? $entity['ident']), 'brightness');
+        $variableId = @$this->GetIDForIdent($ident);
+        if ($variableId === false) {
+            return;
+        }
+
+        $variable = IPS_GetVariable($variableId);
+        $shown = (int)$variable['VariableValue'];
+        if ($on) {
+            if ($restore && $shown === 0) {
+                $last = $this->recallLightBrightness($ident);
+                if ($last > 0) {
+                    $this->setReceivedValue($ident, $last);
+                }
+            }
+            return;
+        }
+
+        // Bestand: Bis build 264 stand die letzte Helligkeit nur in der Variable, gemerkt ist dann noch nichts.
+        if ($shown > 0 && $this->recallLightBrightness($ident) === 0) {
+            $this->rememberLightBrightness($ident, $shown);
+        }
+        // Geschrieben wird nur ein Wechsel. Eine nie geschriebene Variable bekommt ihre 0 trotzdem, sonst bliebe sie
+        // ohne Zeitstempel.
+        if ($shown !== 0 || $variable['VariableUpdated'] === 0) {
+            $this->setReceivedValue($ident, 0);
+        }
     }
 
     private function applyAttributesPayload(array $entity, string $payload): void
@@ -5321,6 +5409,10 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
 
         if ($entity['component'] === HALightDefinitions::DOMAIN) {
             $this->setOptimisticBooleanValue($ident, $value);
+            $on = $this->coerceBooleanActionValue($value);
+            if ($on !== null) {
+                $this->syncLightBrightnessToState($entity, $on);
+            }
             return;
         }
 

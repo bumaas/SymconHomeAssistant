@@ -76,7 +76,9 @@ $matrixIdent = $matrixId !== null ? IPS_GetObject($matrixId)['ObjectIdent'] : ''
 pruefe($matrixId !== null && GetValue($matrixId) === false, 'Matrix: aus (stat_t OFF)', var_export($matrixId !== null ? GetValue($matrixId) : null, true));
 $helligkeitId = helligkeitVon($awtrix->id(), $matrixIdent);
 pruefe($helligkeitId !== null, 'Matrix: Helligkeitsvariable angelegt', $liste);
-pruefe($helligkeitId !== null && GetValue($helligkeitId) === 14, 'Matrix: Helligkeit 14 aus bri_stat_t (Skala 255)',
+// Seit build 265 steht die Helligkeit eines ausgeschalteten Lichts auf 0; die gemeldete 14 erscheint mit dem
+// Einschalten (Teil 5, ausführlich in check-discovery-light-off-brightness.php).
+pruefe($helligkeitId !== null && GetValue($helligkeitId) === 0, 'Matrix: aus, die Helligkeit steht auf 0 (bri_stat_t meldet 14)',
     var_export($helligkeitId !== null ? GetValue($helligkeitId) : null, true));
 pruefe($helligkeitId !== null && IPS_GetVariable($helligkeitId)['VariableAction'] !== 0, 'Matrix: Helligkeit schaltbar');
 
@@ -115,20 +117,23 @@ pruefe($s === [['Topic' => MATRIX . 'bri_cmd_t', 'Payload' => '1'], ['Topic' => 
 $s = schalte($awtrix, $helligkeitIdent, 0);
 pruefe($s === [['Topic' => MATRIX . 'cmd_t', 'Payload' => 'OFF']], 'Helligkeit 0 schaltet aus (OFF an cmd_t)', json_encode($s));
 
-// --- Teil 5: Neue Helligkeitsmeldungen; 0 und leer ignoriert HA, der letzte Wert bleibt stehen.
+// --- Teil 5: Mit dem Einschalten erscheint die gemeldete Helligkeit (Skala 255). Neue Helligkeitsmeldungen; 0 und
+// leer ignoriert HA, bei eingeschaltetem Licht bleibt der letzte Wert stehen.
 function melde(DiscoveryDeviceHarness $g, string $topic, string $payload): void
 {
     neueAusfuehrung($g)->ReceiveData(json_encode(['Topic' => $topic, 'Payload' => bin2hex($payload)], JSON_THROW_ON_ERROR));
 }
 
+melde($awtrix, MATRIX . 'stat_t', 'ON');
+pruefe($matrixId !== null && GetValue($matrixId) === true, 'stat_t ON schaltet die Hauptvariable', var_export($matrixId !== null ? GetValue($matrixId) : null, true));
+pruefe($helligkeitId !== null && GetValue($helligkeitId) === 14, 'Matrix: an mit Helligkeit 14 aus bri_stat_t (Skala 255)',
+    var_export($helligkeitId !== null ? GetValue($helligkeitId) : null, true));
 melde($awtrix, MATRIX . 'bri_stat_t', '200');
 pruefe($helligkeitId !== null && GetValue($helligkeitId) === 200, 'Meldung 200 übernommen', var_export($helligkeitId !== null ? GetValue($helligkeitId) : null, true));
 melde($awtrix, MATRIX . 'bri_stat_t', '0');
 pruefe($helligkeitId !== null && GetValue($helligkeitId) === 200, 'Meldung 0 ignoriert', var_export($helligkeitId !== null ? GetValue($helligkeitId) : null, true));
 melde($awtrix, MATRIX . 'bri_stat_t', '');
 pruefe($helligkeitId !== null && GetValue($helligkeitId) === 200, 'Leere Meldung ignoriert', var_export($helligkeitId !== null ? GetValue($helligkeitId) : null, true));
-melde($awtrix, MATRIX . 'stat_t', 'ON');
-pruefe($matrixId !== null && GetValue($matrixId) === true, 'stat_t ON schaltet die Hauptvariable', var_export($matrixId !== null ? GetValue($matrixId) : null, true));
 
 // === Z-Wave JS UI (Bundle eines Anwenders, 25.11.2026): Qubino Flush Dimmer Plus. Fixture
 // tests/fixtures/discovery_zwavejs_20261125.json. Der Dimmer meldet Zustand und Helligkeit auf demselben Topic
@@ -177,7 +182,7 @@ pruefe($wert($dimmerId) === true, 'Z-Wave: Wert 50 heißt an', var_export($wert(
 pruefe($wert($dimmerHelligkeitId) === 129, 'Z-Wave: Helligkeit 50/99 = 129 von 255', var_export($wert($dimmerHelligkeitId), true));
 melde($bild, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
 pruefe($wert($dimmerId) === false, 'Z-Wave: Wert 0 heißt aus', var_export($wert($dimmerId), true));
-pruefe($wert($dimmerHelligkeitId) === 129, 'Z-Wave: Helligkeit 0 ignoriert, 129 bleibt', var_export($wert($dimmerHelligkeitId), true));
+pruefe($wert($dimmerHelligkeitId) === 0, 'Z-Wave: bei Wert 0 steht die Helligkeit auf 0', var_export($wert($dimmerHelligkeitId), true));
 melde($bild, DIMMER . 'currentValue', dimmerMeldung($zwave, 99));
 pruefe($wert($dimmerHelligkeitId) === 255, 'Z-Wave: Helligkeit 99/99 = 255', var_export($wert($dimmerHelligkeitId), true));
 
@@ -242,7 +247,8 @@ function awtrixInstanz(array $bundle, bool $emulieren): DiscoveryDeviceHarness
 }
 
 // --- Teil 9: Mit „Status emulieren“ gilt das Licht nach einer Helligkeit wie in HA (async_turn_on, optimistisch)
-// als an. Helligkeit 0 schaltet aus, die Helligkeit bleibt dabei wie in HA stehen.
+// als an. Helligkeit 0 schaltet aus, die Variable steht danach auf 0 (seit build 265, die letzte Helligkeit merkt
+// sich das Gerät getrennt).
 $emuliert = awtrixInstanz($bundle, true);
 $eVars = variablenNachIdent($emuliert->id());
 $eMatrix = $eVars[$matrixIdent] ?? null;
@@ -253,7 +259,7 @@ pruefe($wert($eMatrix) === true, 'Emuliert: Helligkeit 100 schaltet die Hauptvar
 pruefe($wert($eHelligkeit) === 100, 'Emuliert: Helligkeit 100', var_export($wert($eHelligkeit), true));
 schalte($emuliert, $helligkeitIdent, 0);
 pruefe($wert($eMatrix) === false, 'Emuliert: Helligkeit 0 schaltet die Hauptvariable aus', var_export($wert($eMatrix), true));
-pruefe($wert($eHelligkeit) === 100, 'Emuliert: Helligkeit bleibt bei 0 auf 100', var_export($wert($eHelligkeit), true));
+pruefe($wert($eHelligkeit) === 0, 'Emuliert: nach Helligkeit 0 steht die Variable auf 0', var_export($wert($eHelligkeit), true));
 
 // --- Teil 10 (angenommen, kein Mitschnitt): on_command_type „first“ sendet payload_on vor der Helligkeit. Die
 // Ankündigung ist die der AWTRIX-Matrix, nur mit on_cmd_type first.

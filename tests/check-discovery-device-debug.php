@@ -133,15 +133,15 @@ pruefe(gesetzterWert($debug, $helligkeitIdent) === 129, 'Wert 50: „Wert gesetz
 $gesetzt = zeilen($debug, 'Wert gesetzt');
 pruefe($eingang !== [] && $gesetzt !== [] && $eingang[0]['nr'] < $gesetzt[0]['nr'], 'Eingangsdaten stehen vor den gesetzten Werten', $kurz($debug));
 
-// --- Teil 2: Meldung mit Wert 0, der Fall des Anlasses. Der Status geht auf aus, für die Helligkeit gibt es keine
-// Zeile: Sie übergeht die 0 wie HA, und das soll man im Debug sehen.
+// --- Teil 2: Meldung mit Wert 0, der Fall des Anlasses. Der Status geht auf aus, die Helligkeit auf 0 (seit
+// build 265; bis dahin überging sie die 0 und bekam keine Zeile).
 $debug = meldeMitDebug($bild, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
 $eingang = zeilen($debug, 'Eingangsdaten');
 $payload = json_decode((string)($eingang[0]['kontext']['Payload'] ?? ''), true);
 pruefe(is_array($payload) && ($payload['value'] ?? null) === 0, 'Wert 0: steht in den Eingangsdaten', $kurz($debug));
 pruefe(gesetzterWert($debug, $dimmerIdent) === false, 'Wert 0: „Wert gesetzt“ für den Status mit false', var_export(gesetzterWert($debug, $dimmerIdent), true));
-pruefe(gesetzterWert($debug, $helligkeitIdent) === 'fehlt', 'Wert 0: keine Zeile für die Helligkeit', var_export(gesetzterWert($debug, $helligkeitIdent), true));
-pruefe(GetValue($vars[$helligkeitIdent]) === 129, 'Wert 0: Helligkeit bleibt 129', var_export(GetValue($vars[$helligkeitIdent]), true));
+pruefe(gesetzterWert($debug, $helligkeitIdent) === 0, 'Wert 0: „Wert gesetzt“ für die Helligkeit mit 0', var_export(gesetzterWert($debug, $helligkeitIdent), true));
+pruefe(GetValue($vars[$helligkeitIdent]) === 0, 'Wert 0: Helligkeit steht auf 0', var_export(GetValue($vars[$helligkeitIdent]), true));
 
 // --- Teil 3 (angenommen, kein Mitschnitt): Ein Payload, der kein UTF-8 ist (Bilddaten eines image-Topics), steht
 // nicht im Debug, nur seine Länge. Sonst stünden dort Ersatzzeichen.

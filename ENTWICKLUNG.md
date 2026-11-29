@@ -856,12 +856,14 @@ Eingeführt: 1.10 build 240.
   Lichter im Standard-Schema vor `value_template`) in der Form `{{ "OFF" if value_json.value == 0 else "ON" }}`;
   `HAMqttDiscoveryTemplate` versteht dafür festen Text je Bedingung (`then`/`default`, gleiche Bedingungen wie beim
   Feld-Template). `on_command_type: brightness`: Einschalten sendet wie HA nur die Helligkeit an
-  `brightness_command_topic`, die zuletzt bekannte (die Variable ignoriert 0) oder 255. Ausschalten sendet wie HA
+  `brightness_command_topic`, die zuletzt bekannte (bis build 264 aus der Variable, die eine 0 überging, seit
+  build 265 die gemerkte) oder 255. Ausschalten sendet wie HA
   `OFF` an `command_topic`, auch bei Z-Wave JS (dort `targetValue/set`).
 - **Helligkeit stellen** (build 243, Code-Review 25.11.2026 Befunde 1 und 2): Wie HA `async_turn_on` schickt der
   Regler bei `on_command_type` `first` vorher `payload_on`, bei `last` (Vorgabe) danach, bei `brightness` nur die
   Helligkeit. Danach gilt das Licht optimistisch als an (Status emulieren, `optimistic`, ohne `state_topic`).
-  Helligkeit 0 schaltet aus wie in HA (`light/__init__.py`), die Helligkeitsvariable bleibt dabei stehen. Bis
+  Helligkeit 0 schaltet aus wie in HA (`light/__init__.py`), die Helligkeitsvariable blieb dabei bis build 264
+  stehen (seit build 265 steht sie auf 0, Abschnitt „Helligkeit bei ausgeschaltetem Licht“). Bis
   build 242 ging nur die Helligkeit hinaus (eine ausgeschaltete AWTRIX-Matrix blieb dunkel), und 0 wurde zu 1.
   Eine Helligkeit, die keine Zahl ist, meldet `E_USER_WARNING`; Werte außerhalb von 0…255 begrenzt das Modul wie
   HA (`vol.Clamp`), statt sie abzulehnen (build 244, Befund 5).
@@ -882,6 +884,44 @@ Eingeführt: 1.10 build 240.
   `config_switch` sind in Z-Wave JS von Haus aus abgewählt).
 - Test: `tests/check-discovery-light-basic.php` (Fixtures `discovery_awtrix_20260513.json`,
   `discovery_zwavejs_20261125.json`).
+
+### Helligkeit bei ausgeschaltetem Licht
+
+Eingeführt: 1.11 build 265.
+
+- Anlass: ein Anwender (t/142973 #405 und #406, 28.11.2026), Fibaro FGD212 an Z-Wave JS UI. Zog er den Schieber der
+  Helligkeit auf 0, ging das Licht aus und der Schieber sprang auf den alten Wert zurück. Sein Debug, das erste mit
+  den Zeilen aus build 263, zeigt den Ablauf: Helligkeit 96 gesendet, `currentValue` 96 gemeldet, `OFF` gesendet,
+  `currentValue` 0 gemeldet. Die Helligkeit überging die 0 und behielt 247.
+- Die Familien verhielten sich verschieden (nuc, 29.11.2026): Zwei ausgeschaltete Lichter der klassischen Bridge
+  standen auf Helligkeit 0, ein ausgeschaltetes Licht im Discovery-Gerät auf 254. Bei der klassischen Bridge meldet
+  HA die Helligkeit eines ausgeschalteten Lichts als `null`, daraus wird 0 (`handleLightAttributeTopic`). Im
+  Discovery-Gerät blieb der letzte Wert stehen. Im JSON-Schema schickt Zigbee2MQTT ihn auch bei „aus“ mit, im
+  Standard-Schema wurde die 0 übergangen.
+- Entscheidung Burkhard 29.11.2026 nach dem Leitsatz: Das Discovery-Gerät zeigt bei „aus“ 0 wie die klassische
+  Bridge. HA macht es genauso, es behält die letzte Helligkeit intern und blendet sie bei „aus“ aus.
+- Umsetzung: `syncLightBrightnessToState()` gleicht die Variable bei jedem Zustandswechsel an, gemeldet in
+  `applyStatePayload`, optimistisch in `applyOptimisticValue`. Die letzte Helligkeit liegt je Licht in einem eigenen
+  Buffer `LastBrightness_<Ident>` (`rememberLightBrightness`, `recallLightBrightness`). Gemerkt wird jede gemeldete
+  Helligkeit über 0, auch bei „aus“, und jede optimistisch gesetzte. Einschalten mit `on_command_type: brightness`
+  sendet die gemerkte.
+- Ein Buffer statt eines Attributs, weil er keine Registrierung in `Create()` braucht und Bestandsinstanzen ohne
+  Neuladen laufen. Ein Buffer je Licht statt einer gemeinsamen Liste, weil der Kernel Aufrufe parallel in die
+  Instanz lässt.
+- Bestand: Bis build 264 stand die letzte Helligkeit nur in der Variable. Beim ersten Ausschalten nach dem Update
+  merkt sie sich das Gerät von dort, bevor es die 0 schreibt.
+- Liefert dieselbe Meldung Zustand und Helligkeit (JSON-Schema, Z-Wave JS UI am selben Topic), schreibt beim
+  Einschalten nur deren Auswertung, sonst stünde kurz die alte Helligkeit in der Variable. Kommt die Helligkeit auf
+  einem eigenen Topic (AWTRIX), zeigt das Einschalten zuerst die gemerkte.
+- Die 0 wird nur bei einem Wechsel geschrieben. Eine nie geschriebene Variable bekommt sie trotzdem, sonst bliebe
+  sie ohne Zeitstempel.
+- Offen: Farben, Farbtemperatur und Farbmodus bleiben im Discovery-Gerät bei „aus“ stehen, die klassische Bridge
+  leert auch sie. Ein Licht ohne Hauptvariable zeigt die Helligkeit wie gemeldet. Eine Helligkeit 0 im JSON eines
+  eingeschalteten Lichts wird weiter geschrieben, HA übergeht sie.
+- Test: `tests/check-discovery-light-off-brightness.php` (Fixtures `discovery_zwavejs_20261125.json`,
+  `discovery_awtrix_20260513.json`, `ha_mqtt_discovery_bundle_zigbee2mqtt_light_current_v2.json`). Acht ältere
+  Erwartungen in `check-discovery-light-basic.php` und `check-discovery-device-debug.php` hielten das alte Verhalten
+  fest und sind umgeschrieben.
 
 ### Debug des Geräts
 
