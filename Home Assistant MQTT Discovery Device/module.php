@@ -57,6 +57,10 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
     private const string BUFFER_LAST_MQTT_TOUCH = 'LastMqttTouchEpoch';
     // Je Licht ein Buffer mit der zuletzt bekannten Helligkeit (Name: Präfix + Ident der Helligkeitsvariable).
     private const string BUFFER_LAST_BRIGHTNESS_PREFIX = 'LastBrightness_';
+    // Dieselbe Helligkeit über einen Neustart hinweg, für alle Lichter des Geräts (JSON: Ident der
+    // Helligkeitsvariable => Helligkeit). Geschrieben beim Ausschalten, gelesen nur bei leerem Buffer.
+    private const string ATTR_LAST_BRIGHTNESS = 'LastBrightness';
+    private const int LAST_BRIGHTNESS_LOCK_WAIT_MS = 1000;
     private const int LAST_MQTT_THROTTLE_SEC = 5;
     private const string ATTR_AVAILABILITY_STATE = 'AvailabilityState';
     private const string ATTR_RESOLVED_DEVICE_DEFINITION = 'ResolvedDeviceDefinition';
@@ -149,6 +153,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         $this->RegisterAttributeString(self::ATTR_RESOLVED_DEVICE_DEFINITION, '{}');
         $this->RegisterAttributeString(self::ATTR_STATE_WARNINGS, '{}');
         $this->RegisterAttributeBoolean(self::ATTR_NOT_ANNOUNCED_WARNED, false);
+        $this->RegisterAttributeString(self::ATTR_LAST_BRIGHTNESS, '{}');
         // Veraltete Variablen (HALegacyVariableMigrationTrait); vor dem Merkmal registrieren.
         $this->RegisterAttributeString('ObsoleteVariables', '[]');
         // Zuletzt: Merkmal „Create() durchgelaufen" für das Reload-Fenster, siehe isInstanceCreated().
@@ -679,15 +684,11 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
 
         // HA (async_turn_on): Mit on_command_type „brightness“ sendet Einschalten nur die Helligkeit, die zuletzt
         // bekannte oder 255 (Z-Wave JS UI: targetValue statt ON). Die zuletzt bekannte ist die gemerkte, die Variable
-        // steht bei „aus“ auf 0; sie zählt nur noch für Bestandsinstanzen, die noch nichts gemerkt haben.
+        // steht bei „aus“ auf 0 (recallLightBrightness).
         if ($this->hasBasicSchemaBrightness($entity) && $entity['light']['on_command_type'] === 'brightness'
             && $this->coerceBooleanActionValue($Value) === true) {
             $brightnessIdent = $this->buildLightAttributeIdent((string)($entity['ident_prefix'] ?? $entity['ident']), 'brightness');
-            $brightness = $this->recallLightBrightness($brightnessIdent);
-            if ($brightness === 0) {
-                $brightnessId = @$this->GetIDForIdent($brightnessIdent);
-                $brightness = $brightnessId !== false ? $this->coerceBasicSchemaBrightness(GetValue($brightnessId)) : 0;
-            }
+            $brightness = $this->coerceBasicSchemaBrightness($this->recallLightBrightness($brightnessIdent));
             $brightness = $brightness > 0 ? $brightness : 255;
             $payload = $this->buildBasicSchemaBrightnessPayload($brightnessIdent, $entity, $brightness);
             if ($payload === null) {
@@ -4053,9 +4054,79 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         }
     }
 
+    // Ein Buffer überlebt weder einen Neustart des Kernels noch das Neuladen der Bibliothek. Ist er leer, gilt die
+    // Helligkeit, die die Variable zeigt (das Licht ist an, oder der Bestand bis build 264), sonst der Stand vom
+    // letzten Ausschalten aus dem Attribut. Bis build 265 war die Helligkeit eines ausgeschalteten Lichts nach einem
+    // Neustart weg, und ein Dimmer schaltete mit voller Helligkeit ein (Code-Review 29.11.2026 Befund 1).
     private function recallLightBrightness(string $brightnessIdent): int
     {
-        return (int)$this->GetBuffer(self::BUFFER_LAST_BRIGHTNESS_PREFIX . $brightnessIdent);
+        $last = (int)$this->GetBuffer(self::BUFFER_LAST_BRIGHTNESS_PREFIX . $brightnessIdent);
+        if ($last > 0) {
+            return $last;
+        }
+
+        $variableId = @$this->GetIDForIdent($brightnessIdent);
+        $last = $variableId !== false ? (int)GetValue($variableId) : 0;
+        if ($last <= 0) {
+            $stored = $this->readPersistedLightBrightness()[$brightnessIdent] ?? 0;
+            $last = is_int($stored) ? $stored : 0;
+        }
+        $this->rememberLightBrightness($brightnessIdent, $last);
+        return max(0, $last);
+    }
+
+    // Legt die letzte Helligkeit eines Lichts im Attribut ab. Das Attribut gilt für alle Lichter des Geräts, also
+    // Lesen, Ändern und Zurückschreiben eines gemeinsamen Bestands: Schalten zwei Lichter gleichzeitig aus, ginge
+    // ohne Sperre ein Eintrag verloren (der Kernel lässt Aufrufe parallel in die Instanz). Wird die Sperre nicht
+    // frei, bleibt der alte Stand stehen; der Buffer hält den neuen bis zum nächsten Ausschalten.
+    private function persistLightBrightness(string $brightnessIdent, int $brightness): void
+    {
+        if ($brightness <= 0) {
+            return;
+        }
+
+        $lock = 'HAMD_LastBrightness_' . $this->InstanceID;
+        if (!$this->enterSemaphore($lock, self::LAST_BRIGHTNESS_LOCK_WAIT_MS)) {
+            return;
+        }
+        try {
+            $stored = $this->readPersistedLightBrightness();
+            if ($stored === null || ($stored[$brightnessIdent] ?? null) === $brightness) {
+                return;
+            }
+            $stored[$brightnessIdent] = $brightness;
+            $this->writeLastBrightnessAttribute(json_encode($stored, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    /** @return array<string, mixed>|null null, solange das Attribut nicht registriert ist */
+    private function readPersistedLightBrightness(): ?array
+    {
+        $raw = $this->readLastBrightnessAttribute();
+        if ($raw === false) {
+            return null;
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    // Nähte für Tests. Eine Bestandsinstanz kennt das Attribut erst nach dem Neuladen der Bibliothek; bis dahin warnt
+    // der Kernel und liefert false, deshalb @. Das Gerät arbeitet dann nur mit dem Buffer.
+    protected function readLastBrightnessAttribute(): string|false
+    {
+        return @$this->ReadAttributeString(self::ATTR_LAST_BRIGHTNESS);
+    }
+
+    protected function writeLastBrightnessAttribute(string $value): bool
+    {
+        return @$this->WriteAttributeString(self::ATTR_LAST_BRIGHTNESS, $value);
+    }
+
+    protected function enterSemaphore(string $Name, int $Milliseconds): bool
+    {
+        return IPS_SemaphoreEnter($Name, $Milliseconds);
     }
 
     // Ohne Hauptvariable gibt es keinen Zustand, dann gilt die Helligkeit wie gemeldet.
@@ -4087,13 +4158,11 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
             return;
         }
 
-        // Bestand: Bis build 264 stand die letzte Helligkeit nur in der Variable, gemerkt ist dann noch nichts.
-        if ($shown > 0 && $this->recallLightBrightness($ident) === 0) {
-            $this->rememberLightBrightness($ident, $shown);
-        }
         // Geschrieben wird nur ein Wechsel. Eine nie geschriebene Variable bekommt ihre 0 trotzdem, sonst bliebe sie
-        // ohne Zeitstempel.
+        // ohne Zeitstempel. Vor der 0 kommt die letzte Helligkeit ins Attribut, solange die Variable sie noch zeigt:
+        // Ist nichts gemerkt (Bestand bis build 264, Neustart bei eingeschaltetem Licht), gilt die gezeigte.
         if ($shown !== 0 || $variable['VariableUpdated'] === 0) {
+            $this->persistLightBrightness($ident, $this->recallLightBrightness($ident));
             $this->setReceivedValue($ident, 0);
         }
     }

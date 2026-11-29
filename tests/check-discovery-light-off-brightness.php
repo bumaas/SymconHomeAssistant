@@ -266,4 +266,107 @@ melde($lampe, LAMPE, lampenMeldung($lampeAus, 'OFF', 80));
 $s = schalte($lampe, $lampenLicht, true);
 pruefe(count($s) === 1 && $s[0]['Topic'] === LAMPE . '/set' && json_decode($s[0]['Payload'], true) === ['state' => 'ON'], 'Zigbee2MQTT: Einschalten sendet nur {"state":"ON"}', $zeige($s));
 
+// === Neustart (build 266, Code-Review 29.11.2026 Befund 1). Ein Buffer überlebt keinen Neustart des Kernels und kein
+// Neuladen der Bibliothek, die Variable steht bei „aus“ auf 0. In build 265 war die letzte Helligkeit danach weg, und
+// der Dimmer schaltete mit 99 statt 96 ein; bis build 264 hielt die Variable den Wert. Jetzt hält ihn zusätzlich das
+// Attribut LastBrightness, geschrieben beim Ausschalten.
+
+/** Neustart oder Neuladen: Buffer leer, ApplyChanges spielt den Zwischenspeicher des Splitters ein. */
+function neustart(DiscoveryDeviceHarness $g, array $zwischenspeicher): void
+{
+    DiscoveryDeviceHarness::$topicPayloadAntwort = ['Items' => $zwischenspeicher];
+    $g->pufferVerwerfen();
+    neueAusfuehrung($g)->ApplyChanges();
+}
+
+/** @return array<string, mixed>|string Inhalt des Attributs LastBrightness; „fehlt“, wenn es nicht registriert ist */
+function gemerkt(DiscoveryDeviceHarness $g): array|string
+{
+    try {
+        return json_decode($g->attribut('LastBrightness'), true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable) {
+        return 'fehlt';
+    }
+}
+
+$geschrieben = static fn(): int => DiscoveryDeviceHarness::$attributZugriffe['w:LastBrightness'] ?? 0;
+
+// --- Teil 14: Der Ablauf des Anlasses mit einem Neustart bei ausgeschaltetem Licht. Der Zwischenspeicher des
+// Splitters kennt bei Z-Wave JS UI nur currentValue 0, die Helligkeit kommt von dort nicht zurück.
+$neu = lichtInstanz($zwave['discovery_configs'], zwaveMeldungen($zwave, 0), ZWAVE_GERAET);
+DiscoveryDeviceHarness::$attributZugriffe = [];
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 96));
+pruefe($geschrieben() === 0, 'Neustart: Einschalten schreibt das Attribut nicht', (string)$geschrieben());
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe(gemerkt($neu) === [$dimmerHelligkeit => 247], 'Neustart: Ausschalten legt die letzte Helligkeit (247) im Attribut ab', $zeige(gemerkt($neu)));
+pruefe($geschrieben() === 1, 'Neustart: Ausschalten schreibt das Attribut einmal', (string)$geschrieben());
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe($geschrieben() === 1, 'Neustart: eine weitere Meldung 0 schreibt das Attribut nicht noch einmal', (string)$geschrieben());
+neustart($neu, zwaveMeldungen($zwave, 0));
+pruefe(stand($neu, $dimmer, $dimmerHelligkeit) === [false, 0], 'Neustart: danach aus mit Helligkeit 0', $zeige(stand($neu, $dimmer, $dimmerHelligkeit)));
+$s = schalte($neu, $dimmer, true);
+pruefe($s === [['Topic' => DIMMER . 'targetValue/set', 'Payload' => '96']], 'Neustart: Einschalten sendet die Helligkeit von vor dem Neustart (96)', $zeige($s));
+
+// --- Teil 15: Dieselbe Helligkeit noch einmal schreibt das Attribut nicht, eine andere schon.
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 96));
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe($geschrieben() === 1, 'Neustart: Ausschalten mit unveränderter Helligkeit schreibt das Attribut nicht', (string)$geschrieben());
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 50));
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe(gemerkt($neu) === [$dimmerHelligkeit => 129] && $geschrieben() === 2, 'Neustart: Ausschalten mit neuer Helligkeit (129) schreibt sie',
+    $zeige(gemerkt($neu)) . ' ' . $geschrieben());
+
+// --- Teil 16: Buffer leer bei eingeschaltetem Licht (wie Teil 5, hier ohne Einspielen aus dem Zwischenspeicher).
+// Das Attribut trägt noch den Stand vom letzten Ausschalten (129), die Variable die heutige Helligkeit (247). Die
+// Variable gilt.
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 96));
+$neu->pufferVerwerfen();
+pruefe(stand($neu, $dimmer, $dimmerHelligkeit) === [true, 247], 'Buffer leer bei „an“: an mit Helligkeit 247', $zeige(stand($neu, $dimmer, $dimmerHelligkeit)));
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+$s = schalte($neu, $dimmer, true);
+pruefe($s === [['Topic' => DIMMER . 'targetValue/set', 'Payload' => '96']], 'Buffer leer bei „an“: Einschalten sendet die zuletzt gezeigte Helligkeit (96), nicht den alten Stand des Attributs', $zeige($s));
+pruefe(gemerkt($neu) === [$dimmerHelligkeit => 247], 'Buffer leer bei „an“: das Attribut trägt danach die 247', $zeige(gemerkt($neu)));
+
+// --- Teil 17: Das Attribut gilt für alle Lichter des Geräts, ein fremder Eintrag bleibt beim Schreiben erhalten.
+// (Bis build 265 gab es das Attribut nicht, der Stub wirft dann beim Setzen; die Prüfung darunter wird rot.)
+try {
+    $neu->attributSetzen('LastBrightness', json_encode(['light_anderes_brightness' => 77], JSON_THROW_ON_ERROR));
+} catch (Throwable) {
+}
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 50));
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe(gemerkt($neu) === ['light_anderes_brightness' => 77, $dimmerHelligkeit => 129], 'Attribut: der Eintrag eines anderen Lichts bleibt erhalten', $zeige(gemerkt($neu)));
+
+// --- Teil 18: Geschrieben wird unter einer Sperre (zwei Lichter eines Geräts können gleichzeitig ausschalten).
+// Wird sie nicht frei, bleibt der alte Stand im Attribut, die Anzeige folgt trotzdem.
+DiscoveryDeviceHarness::$sperrAnfragen = [];
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 96));
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe(count(DiscoveryDeviceHarness::$sperrAnfragen) === 1 && DiscoveryDeviceHarness::$sperrAnfragen[0][0] === 'HAMD_LastBrightness_' . $neu->id(),
+    'Sperre: Ausschalten fragt die Sperre der Instanz einmal an', $zeige(DiscoveryDeviceHarness::$sperrAnfragen));
+pruefe(IPS_SemaphoreEnter('HAMD_LastBrightness_' . $neu->id(), 0) === true, 'Sperre: nach dem Schreiben wieder frei');
+IPS_SemaphoreLeave('HAMD_LastBrightness_' . $neu->id());
+DiscoveryDeviceHarness::$sperreBelegt = true;
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 50));
+melde($neu, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+DiscoveryDeviceHarness::$sperreBelegt = false;
+pruefe(stand($neu, $dimmer, $dimmerHelligkeit) === [false, 0], 'Sperre belegt: die Helligkeit steht trotzdem auf 0', $zeige(stand($neu, $dimmer, $dimmerHelligkeit)));
+pruefe((gemerkt($neu)[$dimmerHelligkeit] ?? null) === 247, 'Sperre belegt: das Attribut behält den alten Stand (247)', $zeige(gemerkt($neu)));
+$s = schalte($neu, $dimmer, true);
+pruefe($s === [['Topic' => DIMMER . 'targetValue/set', 'Payload' => '50']], 'Sperre belegt: Einschalten sendet die gemerkte Helligkeit aus dem Buffer (50)', $zeige($s));
+
+// --- Teil 19: Bestandsinstanz zwischen Update und Neuladen der Bibliothek. Der neue Code läuft schon, das Attribut
+// ist noch nicht registriert: Der Kernel warnt und liefert false. Das Gerät arbeitet dann wie in build 265 weiter.
+$alt = lichtInstanz($zwave['discovery_configs'], zwaveMeldungen($zwave, 0), ZWAVE_GERAET);
+DiscoveryDeviceHarness::$ohneHelligkeitsAttribut = true;
+melde($alt, DIMMER . 'currentValue', dimmerMeldung($zwave, 96));
+melde($alt, DIMMER . 'currentValue', dimmerMeldung($zwave, 0));
+pruefe(stand($alt, $dimmer, $dimmerHelligkeit) === [false, 0], 'Ohne Attribut: Ausschalten stellt die Helligkeit auf 0', $zeige(stand($alt, $dimmer, $dimmerHelligkeit)));
+$s = schalte($alt, $dimmer, true);
+pruefe($s === [['Topic' => DIMMER . 'targetValue/set', 'Payload' => '96']], 'Ohne Attribut: Einschalten sendet die gemerkte Helligkeit aus dem Buffer (96)', $zeige($s));
+$alt->pufferVerwerfen();
+$s = schalte($alt, $dimmer, true);
+pruefe($s === [['Topic' => DIMMER . 'targetValue/set', 'Payload' => '99']], 'Ohne Attribut: nach verworfenem Buffer sendet Einschalten 99, ohne Fehler', $zeige($s));
+DiscoveryDeviceHarness::$ohneHelligkeitsAttribut = false;
+
 ergebnis();

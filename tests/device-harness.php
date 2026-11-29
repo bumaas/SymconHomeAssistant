@@ -740,6 +740,34 @@ final class DiscoveryDeviceHarness extends HomeAssistantMQTTDiscoveryDevice
         }
         return !in_array($Ident, self::$schreibfehler, true) && parent::SetValue($Ident, $Value);
     }
+
+    /**
+     * Bestandsinstanz bis zum Neuladen der Bibliothek: Das Attribut LastBrightness (seit build 266) ist noch nicht
+     * registriert. Der Kernel warnt dann und liefert false, der Stub würfe eine Ausnahme.
+     */
+    public static bool $ohneHelligkeitsAttribut = false;
+
+    protected function readLastBrightnessAttribute(): string|false
+    {
+        return self::$ohneHelligkeitsAttribut ? false : parent::readLastBrightnessAttribute();
+    }
+
+    protected function writeLastBrightnessAttribute(string $value): bool
+    {
+        return !self::$ohneHelligkeitsAttribut && parent::writeLastBrightnessAttribute($value);
+    }
+
+    /** @var list<array{0: string, 1: int}> Sperranfragen des Geräts über seine Naht enterSemaphore (Name, Wartezeit in ms) */
+    public static array $sperrAnfragen = [];
+
+    /** Die Sperre ist belegt und wird in der Wartezeit nicht frei. */
+    public static bool $sperreBelegt = false;
+
+    protected function enterSemaphore(string $Name, int $Milliseconds): bool
+    {
+        self::$sperrAnfragen[] = [$Name, $Milliseconds];
+        return !self::$sperreBelegt && parent::enterSemaphore($Name, $Milliseconds);
+    }
 }
 
 final class DiscoveryConfiguratorHarness extends HomeAssistantMQTTDiscoveryConfigurator

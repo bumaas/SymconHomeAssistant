@@ -908,6 +908,28 @@ Eingeführt: 1.11 build 265.
 - Ein Buffer statt eines Attributs, weil er keine Registrierung in `Create()` braucht und Bestandsinstanzen ohne
   Neuladen laufen. Ein Buffer je Licht statt einer gemeinsamen Liste, weil der Kernel Aufrufe parallel in die
   Instanz lässt.
+- Neustart (build 266, Code-Review 29.11.2026 Befund 1): Ein Buffer überlebt weder einen Neustart des Kernels noch
+  das Neuladen der Bibliothek (Doku zu `SetBuffer`). In build 265 war die letzte Helligkeit eines ausgeschalteten
+  Lichts danach weg. Nachgestellt an `discovery_zwavejs_20261125.json`: auf 96 gedimmt, aus, Buffer verworfen,
+  Übernehmen, Einschalten sendete 99 statt 96; der Stand der Beta 263 sendete 96, dort hielt die Variable den Wert.
+  AWTRIX und Zigbee2MQTT traf es nicht, ihre Helligkeit kommt beim Übernehmen aus dem Zwischenspeicher des Splitters
+  zurück, bei Z-Wave JS UI steht dort nur `currentValue` 0.
+- Entscheidung Burkhard 29.11.2026: Der Buffer bleibt für den laufenden Betrieb, dazu kommt das Attribut
+  `LastBrightness` (eine Liste Ident → Helligkeit für alle Lichter des Geräts, ein Attribut je Licht geht nicht,
+  weil der Name in `Create()` feststehen muss). Geschrieben wird es beim Ausschalten und nur bei geändertem Wert
+  (`persistLightBrightness`), gelesen nur bei leerem Buffer (`recallLightBrightness`). Die gemeinsame Liste ist
+  wieder Lesen-Ändern-Schreiben, deshalb unter der Semaphore `HAMD_LastBrightness_<Instanz>`; wird sie in einer
+  Sekunde nicht frei, bleibt der alte Stand stehen.
+- Reihenfolge beim Abrufen: Buffer, dann die Variable, dann das Attribut. Die Variable steht vor dem Attribut, weil
+  sie bei eingeschaltetem Licht die heutige Helligkeit zeigt und das Attribut nur den Stand vom letzten Ausschalten
+  trägt (Test Teil 16).
+- Bestandsinstanzen kennen das Attribut erst nach dem Neuladen der Bibliothek. Bis dahin lesen und schreiben die
+  Nähte `readLastBrightnessAttribute()` und `writeLastBrightnessAttribute()` mit `@`, das Gerät arbeitet dann nur
+  mit dem Buffer (Test Teil 19).
+- Am nuc belegt (29.11.2026 10:08): Nach `MC_ReloadModule` standen alle 54 Instanzen der Bibliothek wie vorher (52
+  auf 102, 2 auf 202), die Helligkeit des ausgeschalteten Lichts im Discovery-Gerät ging von 254 auf 0.
+- Offen: Eine Helligkeit, die bei „aus“ gemeldet wird, kommt erst mit dem nächsten Ausschalten ins Attribut.
+  Einträge entfallener Lichter bleiben in der Liste stehen.
 - Bestand: Bis build 264 stand die letzte Helligkeit nur in der Variable. Beim ersten Ausschalten nach dem Update
   merkt sie sich das Gerät von dort, bevor es die 0 schreibt.
 - Liefert dieselbe Meldung Zustand und Helligkeit (JSON-Schema, Z-Wave JS UI am selben Topic), schreibt beim
@@ -921,7 +943,8 @@ Eingeführt: 1.11 build 265.
 - Test: `tests/check-discovery-light-off-brightness.php` (Fixtures `discovery_zwavejs_20261125.json`,
   `discovery_awtrix_20260513.json`, `ha_mqtt_discovery_bundle_zigbee2mqtt_light_current_v2.json`). Acht ältere
   Erwartungen in `check-discovery-light-basic.php` und `check-discovery-device-debug.php` hielten das alte Verhalten
-  fest und sind umgeschrieben.
+  fest und sind umgeschrieben. Teile 14 bis 19 prüfen den Neustart (`DiscoveryDeviceHarness::$sperrAnfragen`,
+  `$sperreBelegt`, `$ohneHelligkeitsAttribut`).
 
 ### Debug des Geräts
 
