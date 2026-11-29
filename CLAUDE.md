@@ -94,11 +94,9 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   `getRuntimeProcessingContext`), Signatur aus `buildRuntimeContextSignature`. **Wer den Aufbau der normalisierten
   Entität oder des Topic-Index ändert, gibt `RUNTIME_CONTEXT_MARKER` einen neuen Wert.** Kodiert wird mit
   `JSON_PRESERVE_ZERO_FRACTION`. Test: `check-discovery-device-context-cache.php`.
-- Beide Caches gehen über `HAKeyedBufferTrait` (`libs/HAKeyedBuffer.php`): Teile unter 256 kB (der Kernel warnt
-  darüber, kürzt über 512 kB und löscht über 1024 kB je Instanz alle Buffer), höchstens `MAX_BYTES` zusammen,
-  darüber nur ein Merker mit dem Kopf (`_tooLarge`, kodiert wird einmal je Stand). **Wer
-  einen Buffer anlegt, der mit den Entitäten wächst, nimmt diesen Weg.** Test: `check-buffer-limits.php`. Offen:
-  Zustands-Cache und die Buffer der Splitter sind nicht gemessen.
+- Beide Caches gehen über `HAKeyedBufferTrait` (`libs/HAKeyedBuffer.php`): Teile unter 256 kB, über `MAX_BYTES`
+  nur ein Merker, sonst warnt, kürzt oder löscht der Kernel. **Wer einen Buffer anlegt, der mit den Entitäten
+  wächst, nimmt diesen Weg.** Tests: `check-buffer-limits.php`, `check-configured-entities-cache-parts.php`.
 
 ### Variablennamen
 

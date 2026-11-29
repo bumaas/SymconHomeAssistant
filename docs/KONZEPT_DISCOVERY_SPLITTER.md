@@ -205,8 +205,10 @@ Gemessen im Test-Harness mit dem Bundle des Anwenders (72 Geräte, je 30 Meldung
 | langsamstes Gerät | 25,7 ms (121 Entitäten) | 0,63 ms (91 Entitäten) |
 
 Der Ausschnitt aus dem Buffer gleicht dem aus dem vollen Aufbau, geprüft an 18 echten Bundles mit 528 Geräten und
-5378 Topics. Ein Gerät davon (476 Entitäten, Kontext über 500 KB) bekommt keinen Cache, weil Symcon Buffer über
-512 KB kürzt; es baut weiter je Meldung auf. Am Raspberry Pi des Anwenders ist die Wirkung nicht gemessen.
+5378 Topics. Ein Gerät davon (476 Entitäten, Kontext 1,1 MB) bekommt keinen Cache, weil sein Kontext über
+`HAKeyedBuffer::MAX_BYTES` liegt (seit build 267, die Grenzen des Kernels stehen in `ENTWICKLUNG.md`). Es baut weiter
+je Meldung auf, kodiert den Kontext seit build 268 aber nur einmal je Stand. Am Raspberry Pi des Anwenders ist die
+Wirkung nicht gemessen.
 
 ### Stand Etappe 1 (1.10 build 251)
 

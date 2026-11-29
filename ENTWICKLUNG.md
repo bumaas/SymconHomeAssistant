@@ -238,6 +238,16 @@ Eingeführt: 1.10 build 257 und 258.
   der volle Aufbau, den ein Gerät dieser Größe bei jeder Meldung braucht. Offen: ihn zu verkleinern (die drei
   Verfügbarkeits-Topics stehen bei jeder Entität). Am nuc hat kein Discovery-Gerät mehr als 62 Variablen.
   Test: `check-buffer-limits.php` Teil 7, vor dem Fix 2 rote Prüfungen, danach 28 grün.
+- Am Kernel belegt (Code-Review 29.11.2026, nuc, 9.1 Rust, Testbibliothek mit dem echten `HAKeyedBufferTrait`):
+  Buffernamen mit `#` gehen, `GetBuffer` auf einen fehlenden Namen liefert `''`, 440 kB lagen als zwei Teile
+  (249.899 und 190.079 Bytes) ohne Warnung, ein kleinerer Stand danach räumte `#1` weg. C++ ist nicht gemessen.
+- Klassisches Gerät mit mehrteiligem Konfigurations-Cache (Review-Befund 2): `check-configured-entities-cache-parts.php`
+  prüft Liste (`rows()`), Einzelzeilen (`row()`, letztes Vorkommen über Teilgrenzen), fremden Teil und Verkleinern.
+  Die Zeilen sind erzeugt, weil kein eigenes Gerät so groß ist (nuc: größtes Gerät 117 Entitäten, Zustände in HA
+  67 kB, `ResolvedConfig` 70 kB); 500 Entitäten ergeben 351 kB in zwei Teilen. Gegenprobe: Suche vom ersten Teil
+  aus macht 1 Prüfung rot, `rows()` nur über Teil 0 macht 3 rot.
+- Offen: Der Zustands-Cache des klassischen Geräts ist ungeteilt und hat keine Grenze. Mit dem größten Gerät am nuc
+  liegen beide Caches zusammen bei rund 140 kB, weit unter den 1024 kB je Instanz.
 
 ### Variablennamen
 
