@@ -276,6 +276,7 @@ Home Assistant MQTT Discovery Configurator / Device
 - Wenn Discovery-Geräte nicht auftauchen: prüfen, ob der MQTT-Client mindestens `homeassistant/#` empfängt.
 - Wenn Discovery-Geräte angelegt werden, aber keine Werte bekommen: zusätzlich die Topics des Geräts oder Dienstes abonnieren, bei Zigbee2MQTT typischerweise `zigbee2mqtt/#`.
 - Wenn bereits vorhandene Discovery-Meldungen nicht vollständig eingelesen wurden: im `Home Assistant MQTT Discovery Splitter` `MQTT-IO reconnecten` ausführen.
+- **Wenn ein Wert nicht, falsch oder doppelt ankommt:** Im Discovery-Gerät unter „Experte“ den Haken „Erweiterte Debug-Ausgaben aktivieren“ setzen und das Debug-Fenster der Instanz öffnen. Dort steht jede eingehende Meldung mit Topic und Inhalt („Eingangsdaten“) und jeder Wert, den das Gerät daraufhin in eine Variable schreibt („Wert gesetzt“). Folgt auf eine Meldung keine Zeile „Wert gesetzt“, hat sie keinen Wert geschrieben. Einzelheiten stehen in der README des [Home Assistant MQTT Discovery Device](Home%20Assistant%20MQTT%20Discovery%20Device/README.md).
 - Für Analyse und Support stehen im Discovery-Splitter zwei Exporte bereit:
   - `Discovery-Bundle herunterladen`
   - `Discovery-Bundle aktuelle Session herunterladen`

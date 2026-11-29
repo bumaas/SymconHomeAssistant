@@ -132,6 +132,7 @@ MQTT Discovery:
 - **No devices in the configurator:** check that the MQTT Client receives `homeassistant/#`.
 - **Devices are created but get no values:** also subscribe to the device topics, for example `zigbee2mqtt/#`.
 - **Retained announcements were not read completely:** press **Reconnect MQTT IO** in the MQTT Discovery Splitter. Note that this briefly disconnects every module that uses the same MQTT Client.
+- **A value is missing, wrong or arrives twice:** in the discovery device, tick **Enable extended debug output** (panel **Expert**) and open the debug window of the instance. It shows every incoming message with topic and payload ("Eingangsdaten") and every value the device then writes to a variable ("Wert gesetzt"). If a message is not followed by a "Wert gesetzt" line, it wrote no value. The debug lines are in German.
 
 High CPU load:
 
