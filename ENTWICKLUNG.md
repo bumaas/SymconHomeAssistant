@@ -36,6 +36,14 @@ hier „ein Anwender“, mit Datum und dem öffentlichen Forenbeitrag, falls es 
   zuletzt gespeicherte Attribut. Der Test hängt das echte Device an einen echten Splitter über einer Attrappe des
   MQTT Client (Abo-Format vom nuc). Vor dem Fix 11 von 16 Prüfungen rot.
   Test: `tests/check-device-base-topic.php`.
+- **Base-Topic gekürzt wie im Splitter** (Code-Review 29.11.2026, Befund 1, build 272). Build 271 übernahm den Wert
+  des Splitters ungekürzt. Mit `homeassistant/` im Splitter zeigte der Filter auf `homeassistant//…`, der Splitter
+  selbst kürzt mit `trim(…, '/')` und blieb grün; bis build 270 hatte das erste Abo das verdeckt. Die Entity las den
+  Wert schon immer roh und ohne `@`, ohne Parent lieferte sie `''`. Jetzt gilt für beide eine Fassung im Trait:
+  Splitter-Wert gekürzt, auch leer; ohne Parent oder ohne lesbare Property (Reload-Fenster) das Attribut. Das
+  Reload-Fenster stellt der Stub nicht nach, er wirft bei fehlender Property, der Kernel warnt und liefert false.
+  Schreibweisen mit Schrägstrich sind angenommen, an nuc und Testbox steht keine. Vor dem Fix 15 rote Prüfungen,
+  danach 41 grün.
 
 ### Reload-Fenster
 

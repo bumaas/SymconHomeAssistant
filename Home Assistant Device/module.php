@@ -982,33 +982,6 @@ class HomeAssistantDevice extends IPSModuleStrict implements HADeviceConstants
     // --- Private Hilfsmethoden (Business Logic) ---
 
     /**
-     * Ermittelt das BaseTopic: MQTTBaseTopic des Splitters, ohne Parent das gespeicherte Attribut.
-     * Die Abos des MQTT Client zählen nicht; dort stehen oft weitere Topics, in beliebiger Reihenfolge.
-     */
-    private function determineBaseTopic(): string
-    {
-        $baseTopic = $this->ReadAttributeString('MQTTBaseTopic');
-        $parentID  = IPS_GetInstance($this->InstanceID)['ConnectionID'];
-        if ($parentID > 0) {
-            $baseTopic = $this->readBaseTopicFromParentProperty($parentID, $baseTopic);
-        }
-
-        return $baseTopic;
-    }
-
-    private function readBaseTopicFromParentProperty(int $parentId, string $currentBase): string
-    {
-        $parentBase = (string)@IPS_GetProperty($parentId, 'MQTTBaseTopic');
-        $parentBase = trim($parentBase);
-        if ($parentBase !== '' && $parentBase !== $currentBase) {
-            $currentBase = $parentBase;
-            $this->WriteAttributeString('MQTTBaseTopic', $currentBase);
-            $this->debugExpert('Config', 'Base Topic vom Parent übernommen: ' . $currentBase);
-        }
-        return $currentBase;
-    }
-
-    /**
      * Iteriert über die Konfiguration, legt Variablen an und baut die Topic-Map auf.
      *
      * @param array $previousConfig Konfiguration vor dem Aktualisieren (UpdateConfiguration), sonst leer

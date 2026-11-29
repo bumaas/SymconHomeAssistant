@@ -13,6 +13,12 @@ declare(strict_types=1);
  * schon immer nur den Splitter.
  *
  * Das Abo-Format `[{"Topic":…,"QoS":…}]` ist das der Property `Subscriptions` des MQTT Client am nuc (29.11.2026).
+ *
+ * Code-Review 29.11.2026, Befund 1: Seit build 271 übernahm das Device den Wert des Splitters ungekürzt. Mit
+ * `homeassistant/` im Splitter zeigte der Filter auf `homeassistant//…`, der Splitter selbst kürzt mit
+ * `trim(…, '/')` und blieb grün; bis build 270 hatte das erste Abo das verdeckt. Die Entity las den Wert schon
+ * immer roh. Beide kürzen jetzt wie der Splitter (Teile 5 bis 7). Die Schreibweisen mit Schrägstrich oder
+ * Leerraum sind angenommen, an nuc und Testbox steht keine.
  */
 
 require_once __DIR__ . '/device-harness.php';
@@ -128,6 +134,53 @@ $s->ApplyChanges();
 $g = neueAusfuehrung($g);
 $g->ApplyChanges();
 pruefeBaseTopic($g, 'ha2', 'statestream', 'Base-Topic im Splitter umgestellt');
+
+// --- Teil 5: Schrägstrich oder Leerraum am Rand des Base-Topics im Splitter. Der Splitter kürzt das selbst
+// (Empfangsfilter, Selbsttest); das Device muss dasselbe Base-Topic verwenden.
+foreach (['homeassistant/', '/homeassistant', ' homeassistant/ '] as $roh) {
+    $s = splitterUeber($roh, [['Topic' => 'homeassistant/#', 'QoS' => 1]]);
+    pruefeBaseTopic(geraetAn($s), 'homeassistant', 'Garage', 'Device, Splitter „' . $roh . '“');
+}
+
+// --- Teil 6: Entity am Splitter. Antworten von HA aus dem Mitschnitt ha_startphase_20261020.json (laufender Betrieb).
+$fixture = json_decode((string)file_get_contents(__DIR__ . '/fixtures/ha_startphase_20261020.json'), true, 512, JSON_THROW_ON_ERROR);
+$zeilen = $fixture['vorlage_laufend'];
+SplitterHarness::$haAntwort = static function (string $url, mixed $daten) use ($zeilen): ?array {
+    if (str_ends_with($url, '/api/config')) {
+        return ['response' => json_encode(['state' => 'RUNNING', 'version' => '2026.10.2'])];
+    }
+    if (str_ends_with($url, '/api/template')) {
+        $vorlage = (string)($daten['template'] ?? '');
+        $treffer = array_values(array_filter($zeilen, static fn(array $z): bool => str_contains($vorlage, '"' . $z['entity_id'] . '"')));
+        return ['response' => json_encode($treffer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+    }
+    return null;
+};
+$entityId = 'event.schlafzimmer_schlafen_taster_links_taste_1';
+[$entityDomain, $entityObjekt] = explode('.', $entityId, 2);
+
+function entitaetAn(SplitterHarness $splitter, string $entityId): EntityHarness
+{
+    $e = neueEntitaet(['EntityID' => $entityId], []);
+    IPS_ConnectInstance($e->id(), $splitter->id());
+    $e = neueAusfuehrung($e);
+    $e->ApplyChanges();
+    return $e;
+}
+
+foreach (['homeassistant', 'homeassistant/', ' homeassistant '] as $roh) {
+    $fall = 'Entity, Splitter „' . $roh . '“';
+    $e = entitaetAn(splitterUeber($roh, [['Topic' => 'homeassistant/#', 'QoS' => 1]]), $entityId);
+    pruefe($e->status() === IS_ACTIVE, "$fall: aktiv", 'Status ' . $e->status());
+    pruefe($e->attribut('MQTTBaseTopic') === 'homeassistant', "$fall: Base-Topic ist „homeassistant“", $e->attribut('MQTTBaseTopic'));
+    pruefe(trifft($e->GetReceiveDataFilter(), "homeassistant/$entityDomain/$entityObjekt/state"), "$fall: Filter lässt das eigene Topic durch", substr($e->GetReceiveDataFilter(), 0, 160));
+    $set = (string)$e->rufe('getSetTopicForEntity', $entityId);
+    pruefe($set === "homeassistant/$entityDomain/$entityObjekt/set", "$fall: set-Topic unter „homeassistant“", $set);
+}
+
+// --- Teil 7: Ohne Parent bleibt das gespeicherte Base-Topic (bis build 271 lieferte die Entity dann '').
+$e = neueEntitaet(['EntityID' => $entityId], ['MQTTBaseTopic' => 'homeassistant']);
+pruefe($e->rufe('determineBaseTopic') === 'homeassistant', 'Entity ohne Parent: gespeichertes Base-Topic bleibt', (string)$e->rufe('determineBaseTopic'));
 
 foreach ($temp as $datei) {
     @unlink($datei);

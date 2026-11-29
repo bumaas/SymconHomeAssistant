@@ -1608,13 +1608,28 @@ trait HADeviceCoreTrait
         return true;
     }
 
+    /**
+     * Base-Topic für Device und Entity: allein MQTTBaseTopic des Splitters, gekürzt wie dort
+     * (`getNormalizedBaseTopic`, `receiveDataFilterPattern`), also ohne Leerraum und Schrägstriche am Rand.
+     * Die Abos des MQTT Client zählen nicht, dort stehen weitere Topics in beliebiger Reihenfolge.
+     * Ohne Parent oder ohne lesbare Property (Reload-Fenster des Splitters) bleibt das gespeicherte Attribut.
+     */
     protected function determineBaseTopic(): string
     {
+        $stored = $this->ReadAttributeString('MQTTBaseTopic');
+        $baseTopic = trim(trim($stored), '/');
         $parentID = IPS_GetInstance($this->InstanceID)['ConnectionID'];
         if ($parentID > 0) {
-            return (string)IPS_GetProperty($parentID, 'MQTTBaseTopic');
+            $parentBase = @IPS_GetProperty($parentID, 'MQTTBaseTopic');
+            if (is_string($parentBase)) {
+                $baseTopic = trim(trim($parentBase), '/');
+            }
         }
-        return '';
+        if ($baseTopic !== $stored) {
+            $this->WriteAttributeString('MQTTBaseTopic', $baseTopic);
+            $this->debugExpert('Config', 'Base Topic vom Splitter übernommen: ' . $baseTopic);
+        }
+        return $baseTopic;
     }
 
     protected function sendMqttMessage(string $topic, string $payload): void

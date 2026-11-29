@@ -225,7 +225,6 @@ class HomeAssistantEntity extends IPSModuleStrict implements HADeviceConstants
         $this->SetSummary($summary);
 
         $baseTopic = $this->determineBaseTopic();
-        $this->WriteAttributeString('MQTTBaseTopic', $baseTopic);
 
         $stateMap = $this->fetchStateMap($resolvedConfig);
         if ($stateMap !== []) {
