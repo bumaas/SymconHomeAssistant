@@ -317,3 +317,10 @@ nur das größte Gerät des Bundles (Aeon Labs Dual Nano Switch ZW132, Node 193)
   - Quelle: Zigbee2MQTT 2.10.1-dev (Zemismart ZM-AM02), ein Discovery-Record aus dem nuc-Bundle vom 14.05.2026
   - Geräteadressen durch `0x00000000000000a1`/`…b1` ersetzt
   - Zweck: `set_position_topic` zählt in der Bundle-Diagnose als Befehls-Topic (`check-discovery-climate.php` Teil 11)
+
+- `presentation_list_fields_20261204.json`
+  - Quelle: `IPS_GetPresentation()` je Darstellung aus `IPS_GetPresentations()` am nuc, Symcon 10.0, 04.12.2026
+  - Übernommen sind nur die Parameter, die eine Liste mit festen Feldern je Eintrag tragen (`OPTIONS`, `INTERVALS`,
+    `CUSTOM_GRADIENT`, `PRESET_VALUES` …), mit den Variablentypen ihrer Gruppe. Keine Anlagendaten
+  - Zweck: Maßstab dafür, welche Felder ein Listeneintrag tragen darf (`check-presentation-list-fields.php`); der
+    Kernel-Stub prüft das nicht

@@ -628,23 +628,31 @@ trait HAPresentationTrait
             ]);
         }
 
+        return $this->buildStateEnumerationPresentation(HACoverDefinitions::STATE_OPTIONS);
+    }
+
+    /**
+     * Zustandsliste einer Entität (Cover, Ventil) als Aufzählung. Je Option stehen nur die Felder der Aufzählung:
+     * Felder der Wertanzeige (ContentColorActive …) meldet Symcon 10.0 je Variable als „unknown sub-parameters“.
+     * Test: check-presentation-list-fields.php.
+     *
+     * @param array<string, string> $stateOptions Zustand => Übersetzungsschlüssel
+     */
+    private function buildStateEnumerationPresentation(array $stateOptions): array
+    {
         $options = [];
-        foreach (HACoverDefinitions::STATE_OPTIONS as $value => $captionKey) {
+        foreach ($stateOptions as $value => $captionKey) {
             $options[] = [
-                'Value'               => $value,
-                'Caption'             => $this->Translate($captionKey),
-                'IconActive'          => false,
-                'IconValue'           => '',
-                'Color'               => -1,
-                'ContentColorActive'  => false,
-                'ContentColorValue'   => -1,
-                'ColorDisplay'        => -1,
-                'ContentColorDisplay' => -1
+                'Value'      => $value,
+                'Caption'    => $this->Translate($captionKey),
+                'IconActive' => false,
+                'IconValue'  => '',
+                'Color'      => -1
             ];
         }
 
         return $this->filterPresentation([
-            'PRESENTATION' => HACoverDefinitions::PRESENTATION,
+            'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
             'OPTIONS'      => json_encode($options, JSON_THROW_ON_ERROR)
         ]);
     }
@@ -668,25 +676,7 @@ trait HAPresentationTrait
             ]);
         }
 
-        $options = [];
-        foreach (HAValveDefinitions::STATE_OPTIONS as $value => $captionKey) {
-            $options[] = [
-                'Value' => $value,
-                'Caption' => $this->Translate($captionKey),
-                'IconActive' => false,
-                'IconValue' => '',
-                'Color' => -1,
-                'ContentColorActive' => false,
-                'ContentColorValue' => -1,
-                'ColorDisplay' => -1,
-                'ContentColorDisplay' => -1
-            ];
-        }
-
-        return $this->filterPresentation([
-            'PRESENTATION' => HAValveDefinitions::PRESENTATION,
-            'OPTIONS' => json_encode($options, JSON_THROW_ON_ERROR)
-        ]);
+        return $this->buildStateEnumerationPresentation(HAValveDefinitions::STATE_OPTIONS);
     }
 
     private function getClimatePresentation(array $attributes): array

@@ -1,0 +1,173 @@
+{
+    "quelle": "IPS_GetPresentation() je Darstellung aus IPS_GetPresentations() am nuc, Symcon 10.0 (Revision 013cd98), 04.12.2026. Übernommen sind nur die Parameter, die eine Liste mit festen Feldern je Eintrag tragen (Schlüssel \"parameters\" der Parameterdefinition), mit den Variablentypen ihrer Gruppe (null = jede Variable, die die Darstellung zulässt).",
+    "darstellungen": {
+        "{05CC3CC2-A0B2-5837-A4A7-A07EA0B9DDFB}": {
+            "name": "Color",
+            "listen": [
+                {
+                    "typen": null,
+                    "parameter": "CUSTOM_COLOR_CURVE",
+                    "felder": [
+                        "x",
+                        "y"
+                    ]
+                },
+                {
+                    "typen": null,
+                    "parameter": "CUSTOM_COLOR_SPACE",
+                    "felder": [
+                        "x",
+                        "y"
+                    ]
+                },
+                {
+                    "typen": null,
+                    "parameter": "PRESET_VALUES",
+                    "felder": [
+                        "Color"
+                    ]
+                }
+            ]
+        },
+        "{3319437D-7CDE-699D-750A-3C6A3841FA75}": {
+            "name": "Value Presentation",
+            "listen": [
+                {
+                    "typen": [
+                        0
+                    ],
+                    "parameter": "OPTIONS",
+                    "felder": [
+                        "Caption",
+                        "ColorActive",
+                        "ColorValue",
+                        "ContentColorActive",
+                        "ContentColorValue",
+                        "IconActive",
+                        "IconValue",
+                        "Value"
+                    ]
+                },
+                {
+                    "typen": [
+                        1,
+                        2
+                    ],
+                    "parameter": "INTERVALS",
+                    "felder": [
+                        "ColorActive",
+                        "ColorValue",
+                        "ConstantActive",
+                        "ConstantValue",
+                        "ContentColorActive",
+                        "ContentColorValue",
+                        "ConversionFactor",
+                        "DigitsActive",
+                        "DigitsValue",
+                        "IconActive",
+                        "IconValue",
+                        "IntervalMaxValue",
+                        "IntervalMinValue",
+                        "PrefixActive",
+                        "PrefixValue",
+                        "SuffixActive",
+                        "SuffixValue"
+                    ]
+                },
+                {
+                    "typen": [
+                        3
+                    ],
+                    "parameter": "OPTIONS",
+                    "felder": [
+                        "Caption",
+                        "ColorActive",
+                        "ColorValue",
+                        "ContentColorActive",
+                        "ContentColorValue",
+                        "IconActive",
+                        "IconValue",
+                        "Value"
+                    ]
+                }
+            ]
+        },
+        "{52D9E126-D7D2-2CBB-5E62-4CF7BA7C5D82}": {
+            "name": "Enumeration",
+            "listen": [
+                {
+                    "typen": [
+                        0
+                    ],
+                    "parameter": "OPTIONS",
+                    "felder": [
+                        "Caption",
+                        "Color",
+                        "IconActive",
+                        "IconValue",
+                        "Value"
+                    ]
+                },
+                {
+                    "typen": [
+                        1,
+                        2
+                    ],
+                    "parameter": "OPTIONS",
+                    "felder": [
+                        "Caption",
+                        "Color",
+                        "IconActive",
+                        "IconValue",
+                        "Value"
+                    ]
+                },
+                {
+                    "typen": [
+                        3
+                    ],
+                    "parameter": "OPTIONS",
+                    "felder": [
+                        "Caption",
+                        "Color",
+                        "IconActive",
+                        "IconValue",
+                        "Value"
+                    ]
+                }
+            ]
+        },
+        "{6B9CAEEC-5958-C223-30F7-BD36569FC57A}": {
+            "name": "Slider",
+            "listen": [
+                {
+                    "typen": null,
+                    "parameter": "CUSTOM_GRADIENT",
+                    "felder": [
+                        "Color",
+                        "Value"
+                    ]
+                },
+                {
+                    "typen": null,
+                    "parameter": "INTERVALS",
+                    "felder": [
+                        "ConstantActive",
+                        "ConstantValue",
+                        "ConversionFactor",
+                        "DigitsActive",
+                        "DigitsValue",
+                        "IconActive",
+                        "IconValue",
+                        "IntervalMaxValue",
+                        "IntervalMinValue",
+                        "PrefixActive",
+                        "PrefixValue",
+                        "SuffixActive",
+                        "SuffixValue"
+                    ]
+                }
+            ]
+        }
+    }
+}

@@ -118,6 +118,12 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   Kernel verwirft ihn sonst und das Übernehmen scheitert. Der Kernel-Stub prüft das nicht. Test:
   `check-slider-min-max.php`.
 
+### Listen in Darstellungen
+
+- Einträge von `OPTIONS` und `INTERVALS` tragen nur die Felder, die die Darstellung für den Variablentyp kennt
+  (Aufzählung `Color`, Wertanzeige `ColorActive`/`ColorValue`); Symcon 10.0 meldet sonst je Variable „unknown
+  sub-parameters“. Test: `check-presentation-list-fields.php` (Feldlisten des Kernels als Fixture).
+
 ## Klassische Bridge
 
 ### Erreichbarkeit

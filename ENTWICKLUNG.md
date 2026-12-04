@@ -309,6 +309,28 @@ Eingeführt: 1.9 build 236.
   „Wartungsdatum“).
 - Test: `tests/check-slider-min-max.php` (Fixture `discovery_ems_esp_20261116.json`).
 
+### Listen in Darstellungen
+
+Eingeführt: 1.11 build 273.
+
+- Ein Anwender meldete unter Symcon 10.0 beim Start achtmal „Entry in parameter OPTIONS includes unknown
+  sub-parameters“ an einem Gerät der klassischen Bridge (Forum t/142973 #419, 03.12.2026). Am nuc nachgestellt:
+  Beim Start unter 10.0 (02.12.2026) schrieb die Bundle-Instanz mit demselben Gerät vier Meldungen, eine je Cover
+  ohne Position (Fenster, Ladeklappe, zwei Kofferräume).
+- Ursache: `getCoverPresentation()` und `getValvePresentation()` gaben der Aufzählung je Option vier Felder mit, die
+  es dort nicht gibt (`ContentColorActive`, `ContentColorValue`, `ColorDisplay`, `ContentColorDisplay`). Die
+  Aufzählung kennt `Value`, `Caption`, `IconActive`, `IconValue` und `Color`, die Wertanzeige statt `Color` die
+  Felder `ColorActive`, `ColorValue`, `ContentColorActive` und `ContentColorValue`; `ColorDisplay` und
+  `ContentColorDisplay` gibt es in keiner Liste (`IPS_GetPresentation()`, nuc, 04.12.2026).
+- Folge am Kernel: nur die Meldung. Er speichert die Darstellung ohne die fremden Felder (am nuc an den vier
+  Variablen nachgesehen), die Variablen arbeiten. Was 9.1 daraus machte, ist nicht nachgemessen.
+- Beide Bauer gehen jetzt über `buildStateEnumerationPresentation()`. Für das Ventil gibt es keinen Mitschnitt, es
+  ist nur über den gemeinsamen Bauer abgedeckt.
+- Der Kernel-Stub prüft die Felder nicht. Der Test nimmt deshalb die Feldlisten des Kernels als Maßstab
+  (`presentation_list_fields_20261204.json`) und prüft jede Variable der Geräte aus `naming_collisions_20261003.json`
+  und aus sechs Discovery-Bundles. `tests/check_presentations.php` sieht nur die Parameter der obersten Ebene.
+- Test: `tests/check-presentation-list-fields.php`. Vor dem Fix 8 rote Prüfungen, danach 147 grün.
+
 ## Klassische Bridge
 
 ### Erreichbarkeit

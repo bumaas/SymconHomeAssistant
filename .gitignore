@@ -48,6 +48,7 @@ tests/fixtures/*
 !tests/fixtures/discovery_zwavejs_gross_20261126.json
 !tests/fixtures/configurator_statestream_20261127.txt
 !tests/fixtures/receive_filter_statestream_20261127.json
+!tests/fixtures/presentation_list_fields_20261204.json
 
 # Claude Code (persönliche Dateien)
 CLAUDE.local.md
