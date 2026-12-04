@@ -94,6 +94,17 @@ trait HAParentConnectionTrait
         return $errorStatus;
     }
 
+    /**
+     * Die Anbindung ist stillgelegt: Der Parent passt, ist nicht aktiv und steht selbst auf IS_INACTIVE (104).
+     * Der Selbsttest beider Splitter nennt das beim Namen und zählt es nicht als Fehler.
+     * Test: check-selftest-paused.php.
+     */
+    private function isConnectionPaused(array $moduleIds): bool
+    {
+        return $this->determineParentRuntimeState($moduleIds) === 'inactive'
+            && $this->statusForInactiveParent(0) === IS_INACTIVE;
+    }
+
     private function buildCurrentParentDebugContext(): array
     {
         $parentId = $this->getCurrentParentId();

@@ -69,6 +69,8 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   Der Anwender legt die Anbindung über den Client Socket still. Test: `check-parent-inactive-status.php`.
 - Ein geschlossener Client Socket bleibt geschlossen: „MQTT-IO reconnecten“ liest `Open` vorher
   (`reconnectIoParent()`, Grund `io_closed`). Test: `check-discovery-reconnect-closed-io.php`.
+- Der Selbsttest beider Splitter nennt die Stilllegung als Hinweis ohne Fehler und warnt dann nicht vor
+  ausbleibenden Daten (`isConnectionPaused()`). Test: `check-selftest-paused.php`.
 
 ### Parallele Aufrufe in einer Instanz
 

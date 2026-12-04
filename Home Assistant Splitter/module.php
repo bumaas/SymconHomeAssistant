@@ -1538,6 +1538,9 @@ class HomeAssistantSplitter extends IPSModuleStrict
         if ($parentState === 'active') {
             return [['ok', sprintf($this->Translate('MQTT parent: active (#%d, %s)'), (int)$parentCtx['ParentID'], (string)$parentCtx['ModuleName'])]];
         }
+        if ($this->isMqttConnectionPaused()) {
+            return [['•', $this->Translate('MQTT parent: paused (status 104)')]];
+        }
         return [[
             'error',
             $this->Translate('MQTT parent: not connected, inactive or incompatible'),
@@ -1613,6 +1616,15 @@ class HomeAssistantSplitter extends IPSModuleStrict
         if ($ioStatus === IS_ACTIVE) {
             return [['ok', $this->Translate('Broker socket connected')]];
         }
+        // Geschlossen ist kein Netzwerkfehler: Der Anwender hat die Anbindung stillgelegt oder den Client Socket
+        // noch nie geöffnet. In beiden Fällen hilft das Häkchen, nicht die Suche nach Host und Zugangsdaten.
+        if ($ioStatus === IS_INACTIVE) {
+            return [[
+                '•',
+                $this->Translate('Broker socket closed (status 104)'),
+                $this->Translate('The Client Socket below the MQTT Client is closed. Set its check box "Active" to connect.')
+            ]];
+        }
         if ($ioStatus !== null) {
             return [[
                 'error',
@@ -1661,6 +1673,10 @@ class HomeAssistantSplitter extends IPSModuleStrict
      */
     private function selfTestMqttRecency(): array
     {
+        // Stillgelegt kommt nichts an, das ist dann keine Warnung.
+        if ($this->isMqttConnectionPaused()) {
+            return [];
+        }
         $lastEpoch = $this->readStatestreamState()['epoch'];
         // Kommt außerhalb des statestream gerade etwas an, steht die Verbindung. Dann liegt es am statestream
         // selbst (abgeschaltet, anderes base_topic) und der Selbsttest sagt das, statt eine unterbrochene
@@ -1768,12 +1784,19 @@ class HomeAssistantSplitter extends IPSModuleStrict
     {
         $lines = [''];
         if ($errors === 0 && $warnings === 0) {
-            $lines[] = $this->Translate('Summary: everything looks good.');
+            $lines[] = $this->isMqttConnectionPaused()
+                ? $this->Translate('Summary: the connection is paused.')
+                : $this->Translate('Summary: everything looks good.');
         } else {
             $lines[] = sprintf($this->Translate('Summary: %d error(s), %d warning(s).'), $errors, $warnings);
         }
         $lines[] = $this->Translate('More help: README section 7 (Troubleshooting) and MQTT Explorer (https://mqtt-explorer.com/).');
         return $lines;
+    }
+
+    private function isMqttConnectionPaused(): bool
+    {
+        return $this->isConnectionPaused([HAIds::MODULE_MQTT_CLIENT, HAIds::MODULE_MQTT_SERVER]);
     }
 
     /**

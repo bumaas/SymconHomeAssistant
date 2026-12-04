@@ -331,6 +331,8 @@ Im Client Socket unter dem MQTT Client das Häkchen „Aktiv“ entfernen und di
 
 Hängen am selben MQTT Client weitere Splitter, ruhen sie ebenfalls. Ist der Client Socket offen und der Broker nicht erreichbar, zeigen die Instanzen weiter einen Fehler.
 
+Der Selbsttest der Splitter meldet in dieser Zeit „stillgelegt“ und „Broker-Socket geschlossen“ als Hinweis. Der Knopf `MQTT-IO reconnecten` lässt den geschlossenen Client Socket geschlossen.
+
 ### Warum braucht MQTT Discovery einen MQTT Client und nicht nur den MQTT Server?
 
 Der MQTT-Discovery-Pfad baut seinen Discovery-Cache aus den retained `homeassistant/.../config` Topics auf. Dafür braucht der Splitter einen abonnierenden MQTT Client als Parent, der die Discovery- und Runtime-Topics aktiv vom Broker empfängt und bei einem Reconnect erneut als retained Replay bekommt. Genau darauf basiert auch die Funktion `MQTT-IO reconnecten`.

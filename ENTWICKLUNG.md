@@ -133,6 +133,16 @@ Eingeführt: 1.12 build 274.
   liest die Funktion `Open` vorher; ist der Client Socket geschlossen, bleibt er es (Grund `io_closed`) und das
   Meldungsfenster nennt die Ursache. Test: `tests/check-discovery-reconnect-closed-io.php`, vor dem Fix 4 rote
   Prüfungen, danach 10 grün.
+- Selbsttest (build 276, Code-Review 04.12.2026, Befund 3): Bei der Messung am nuc meldete der Selbsttest des
+  Home Assistant Splitter die Stilllegung als zwei Fehler („MQTT-Parent: nicht verbunden, inaktiv oder
+  inkompatibel“ mit Verweis auf Status 201/202, „Broker-Socket nicht verbunden (Status 104)“ mit dem Rat, Host,
+  Port und Zugangsdaten zu prüfen), der des Discovery-Splitters genauso. Jetzt stehen dort zwei Hinweise ohne
+  Fehlerzähler („stillgelegt“, „Broker-Socket geschlossen“ mit dem Häkchen als Abhilfe), die Warnung zu
+  ausbleibenden MQTT-Daten entfällt, und ohne anderen Befund lautet das Fazit „Die Anbindung ist stillgelegt“.
+  Der Hinweis am Broker-Socket hängt am Status 104 des Client Socket und hilft damit auch, wenn der Client Socket
+  bei der Ersteinrichtung nie geöffnet wurde. Ein Parent im Fehler (200) bleibt bei den bisherigen Fehlern.
+  Der leere Discovery-Cache bleibt auch stillgelegt ein Fehler. Test: `tests/check-selftest-paused.php`, vor dem
+  Fix 13 rote Prüfungen, danach 23 grün. Am Kernel ist der neue Selbsttest stillgelegt noch nicht gelesen.
 
 ### Parallele Aufrufe in einer Instanz
 

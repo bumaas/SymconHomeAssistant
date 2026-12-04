@@ -536,6 +536,8 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
         // 1. Parent ist MQTT Client & aktiv
         if ($this->hasCompatibleActiveParentModule(HAIds::MODULE_MQTT_CLIENT)) {
             $add('ok', $this->Translate('Parent: MQTT Client active'));
+        } elseif ($this->isConnectionPaused([HAIds::MODULE_MQTT_CLIENT])) {
+            $add('•', $this->Translate('Parent: MQTT Client paused (status 104)'));
         } elseif ($this->hasCompatibleParentModule(HAIds::MODULE_MQTT_CLIENT)) {
             $add(
                 'error',
@@ -659,6 +661,13 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
             $ioStatus = $this->parentIoInstanceStatus();
             if ($ioStatus === IS_ACTIVE) {
                 $add('ok', $this->Translate('Broker socket connected'));
+            } elseif ($ioStatus === IS_INACTIVE) {
+                // Geschlossen ist kein Netzwerkfehler: stillgelegt oder noch nie geöffnet. Es hilft das Häkchen.
+                $add(
+                    '•',
+                    $this->Translate('Broker socket closed (status 104)'),
+                    $this->Translate('The Client Socket below the MQTT Client is closed. Set its check box "Active" to connect.')
+                );
             } elseif ($ioStatus !== null) {
                 $add(
                     'error',
@@ -695,6 +704,10 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
 
     private function selfTestLastMessage(Closure $add): void
     {
+        // Stillgelegt kommt nichts an, das ist dann keine Warnung.
+        if ($this->isConnectionPaused([HAIds::MODULE_MQTT_CLIENT])) {
+            return;
+        }
         $last = $this->ReadAttributeString('LastMQTTMessage');
         if ($last === '') {
             $add(
@@ -721,7 +734,9 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
         // Fazit
         $lines[] = '';
         if ($errors === 0 && $warnings === 0) {
-            $lines[] = $this->Translate('Summary: everything looks good.');
+            $lines[] = $this->isConnectionPaused([HAIds::MODULE_MQTT_CLIENT])
+                ? $this->Translate('Summary: the connection is paused.')
+                : $this->Translate('Summary: everything looks good.');
         } else {
             $lines[] = sprintf($this->Translate('Summary: %d error(s), %d warning(s).'), $errors, $warnings);
         }
