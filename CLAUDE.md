@@ -62,6 +62,12 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   (`isRelevantParentStatusChange()`), die Splitter nicht (ihr Parent ist der MQTT Client des Kerns).
 - Test: `check-reload-window.php` (`$attributeRegistriert = false`, `FensterRahmenTrait`, `neueFensterInstanz()`).
 
+### Stillgelegter Parent
+
+- Steht der Parent auf 104, reicht die Instanz die 104 weiter (`statusForInactiveParent()` in
+  `HAParentConnectionTrait`, alle fünf Module mit Parent); jeder andere nicht aktive Parent bleibt ein Fehler.
+  Der Anwender legt die Anbindung über den Client Socket still. Test: `check-parent-inactive-status.php`.
+
 ### Parallele Aufrufe in einer Instanz
 
 - Der Kernel lässt mehrere Aufrufe gleichzeitig in dieselbe Instanz. Meldungen untereinander kommen nacheinander

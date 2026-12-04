@@ -247,7 +247,7 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
         }
 
         if (!$this->hasCompatibleActiveParentModule(HAIds::MODULE_MQTT_CLIENT)) {
-            $this->SetStatus(201);
+            $this->SetStatus($this->statusForInactiveParent(201));
             $this->debugExpert('ApplyChanges', 'MQTT Parent ist nicht aktiv.', $this->buildCurrentParentDebugContext(), true);
             $this->logPerformanceSample(__FUNCTION__, $startedAt, [
                 'SourceMode' => $this->getSourceMode(),

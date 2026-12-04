@@ -160,7 +160,9 @@ class HomeAssistantEntity extends IPSModuleStrict implements HADeviceConstants
 
         $parentState = $this->determineParentRuntimeState([HAIds::MODULE_SPLITTER]);
         if ($parentState !== 'active') {
-            $this->SetStatus(self::STATUS_PARENT_UNAVAILABLE);
+            $this->SetStatus($parentState === 'inactive'
+                ? $this->statusForInactiveParent(self::STATUS_PARENT_UNAVAILABLE)
+                : self::STATUS_PARENT_UNAVAILABLE);
             $message = match ($parentState) {
                 'missing' => 'Kein Parent verbunden',
                 'inactive' => 'Parent ist nicht aktiv',

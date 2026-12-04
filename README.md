@@ -325,6 +325,12 @@ HA_CallService(12345, 'script', 'turn_on', ['entity_id' => 'script.gute_nacht'])
 
 12345 ist die ID des Splitters, danach folgen Domain, Dienst und die Daten des Aufrufs als Array. Welche Daten ein Dienst erwartet, zeigt Home Assistant unter Entwicklerwerkzeuge → Aktionen; im YAML-Modus steht dort der Aufruf, den man ins Array überträgt. Die Funktion liefert `true`, wenn Home Assistant den Aufruf angenommen hat. Eine Antwort des Dienstes gibt sie nicht zurück.
 
+### Wie lege ich die Anbindung vorübergehend still?
+
+Im Client Socket unter dem MQTT Client das Häkchen „Aktiv“ entfernen und die Änderungen übernehmen. Der MQTT Client, der Splitter und alle Geräte darunter stehen dann auf „inaktiv“ und tauschen mit Home Assistant und dem Broker nichts mehr aus. Einstellungen, Variablen und Archivdaten bleiben erhalten, auch über einen Neustart von Symcon. Mit gesetztem Häkchen läuft alles wieder an.
+
+Hängen am selben MQTT Client weitere Splitter, ruhen sie ebenfalls. Ist der Client Socket offen und der Broker nicht erreichbar, zeigen die Instanzen weiter einen Fehler.
+
 ### Warum braucht MQTT Discovery einen MQTT Client und nicht nur den MQTT Server?
 
 Der MQTT-Discovery-Pfad baut seinen Discovery-Cache aus den retained `homeassistant/.../config` Topics auf. Dafür braucht der Splitter einen abonnierenden MQTT Client als Parent, der die Discovery- und Runtime-Topics aktiv vom Broker empfängt und bei einem Reconnect erneut als retained Replay bekommt. Genau darauf basiert auch die Funktion `MQTT-IO reconnecten`.

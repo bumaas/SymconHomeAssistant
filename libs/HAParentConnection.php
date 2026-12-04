@@ -78,6 +78,22 @@ trait HAParentConnectionTrait
         return $this->hasCompatibleParentModules($moduleIds) && $this->HasActiveParent();
     }
 
+    /**
+     * Status für einen passenden, aber nicht aktiven Parent. Steht er selbst auf IS_INACTIVE (104), ist er bewusst
+     * stillgelegt und die Instanz reicht die 104 weiter; jeder andere Zustand bleibt der Fehler $errorStatus.
+     * Gemessen an der Testbox (04.12.2026): Ein geschlossener Client Socket setzt den MQTT Client des Kerns auf
+     * 104, ein offener ohne Broker auf 200. Test: check-parent-inactive-status.php.
+     */
+    private function statusForInactiveParent(int $errorStatus): int
+    {
+        $parentId = $this->getCurrentParentId();
+        if ($parentId > 0 && IPS_InstanceExists($parentId)
+            && (int)(IPS_GetInstance($parentId)['InstanceStatus'] ?? 0) === IS_INACTIVE) {
+            return IS_INACTIVE;
+        }
+        return $errorStatus;
+    }
+
     private function buildCurrentParentDebugContext(): array
     {
         $parentId = $this->getCurrentParentId();

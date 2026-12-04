@@ -98,6 +98,30 @@ hier „ein Anwender“, mit Datum und dem öffentlichen Forenbeitrag, falls es 
   Discovery laufen über `FensterRahmenTrait` (Properties, Attribute und Timer warnen im Fenster;
   das Merkmal liefert über die Naht des Moduls false), angelegt mit `neueFensterInstanz()`.
 
+### Stillgelegter Parent
+
+Eingeführt: 1.12 build 274.
+
+- Ein Anwender wünschte im Splitter einen Schalter, der die Anbindung stilllegt: Home Assistant ist bei ihm
+  abgeschaltet, Modul und Instanzen sollen bleiben, aber nicht rot dastehen (Forum t/142973 #418, 03.12.2026).
+- Gemessen an der Testbox (04.12.2026, Bibliothek dort build 166; Client Socket, MQTT Client, Splitter, 3 Devices,
+  7 Entities): Client Socket geschlossen (Property `Open` aus) ergibt 104 am Client Socket und am MQTT Client, ein
+  offener Client Socket ohne Broker am Port 200 an beiden. Splitter und Kinder standen in beiden Fällen auf 201.
+  Nach dem Wiederöffnen war die Kette nach 25 s auf 102.
+- Stillgelegt war damit schon vorher alles: Bei nicht aktivem Parent endet `ApplyChanges` von Splitter, Device und
+  Entity vor jedem REST-Aufruf, und kein Timer fragt nach. Es fehlte nur der Status.
+- Gewählt (04.12.2026, Vorschlag aus der Sitzung, von Burkhard mit „weiter“ freigegeben): kein eigener Schalter. Die Instanz reicht die 104 ihres Parents weiter
+  (`statusForInactiveParent()`), so wie der MQTT Client des Kerns die 104 seines IO weiterreicht. Der Kern
+  unterscheidet „geschlossen“ (104) von „Fehler“ (200), deshalb bleibt ein echter Ausfall rot.
+- Verworfen: ein Schalter „Aktiv“ im Splitter. Er wäre eine zweite Stelle neben dem Client Socket. Offen bleibt
+  damit der Fall, dass am selben MQTT Client weitere Splitter hängen, die weiterlaufen sollen (am nuc teilen sich
+  der Splitter und ein Discovery-Splitter einen MQTT Client); gebaut wird das erst, wenn jemand es braucht.
+- Der Splitter setzt in `ApplyChanges` weiter erst 201 und dann den Befund (Hop-by-Hop). Ein stillgelegter Splitter
+  meldet seinen Kindern bei jedem Übernehmen also 201 und gleich darauf 104. Nach dem Code stellt die zweite Meldung
+  den Timer der verzögerten Übernahme neu, gemessen ist das nicht.
+- Am Kernel nicht gemessen: die Kette mit dem neuen Code (der Test stellt die gemessenen Status am Stub nach).
+- Test: `tests/check-parent-inactive-status.php`. Vor dem Fix 5 rote Prüfungen, danach 31 grün.
+
 ### Parallele Aufrufe in einer Instanz
 
 Eingeführt: 1.10 build 260.

@@ -266,7 +266,9 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
         if ($parentState !== 'active') {
             $fallbackDefinition = $this->buildOfflineDeviceDefinition();
             $this->storeResolvedDeviceDefinitionIfUsable($fallbackDefinition);
-            $this->SetStatus($parentState === 'inactive' ? self::STATUS_PARENT_INACTIVE : self::STATUS_PARENT_INVALID);
+            $this->SetStatus($parentState === 'inactive'
+                ? $this->statusForInactiveParent(self::STATUS_PARENT_INACTIVE)
+                : self::STATUS_PARENT_INVALID);
             $this->SetReceiveDataFilter('^$');
             $message = match ($parentState) {
                 'missing' => 'Kein Parent verbunden',
@@ -1706,7 +1708,7 @@ class HomeAssistantMQTTDiscoveryDevice extends IPSModuleStrict
 
         if ($parentState === 'inactive') {
             return [
-                'status' => self::STATUS_PARENT_INACTIVE,
+                'status' => $this->statusForInactiveParent(self::STATUS_PARENT_INACTIVE),
                 'message' => 'Home Assistant MQTT Discovery Splitter parent is inactive.',
                 'resolution' => $entities === [] ? 'parent inactive' : 'cached state, parent inactive'
             ];
