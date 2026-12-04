@@ -73,6 +73,7 @@ Transportknoten für Geräte oder Dienste, die Home Assistant MQTT Discovery per
 - Im Formular steht ein Button `Discovery-Bundle herunterladen` zur Verfügung.
 - Zusätzlich steht ein Button `Discovery-Bundle aktuelle Session herunterladen` zur Verfügung.
 - `MQTT-IO reconnecten` schließt den IO des MQTT-Clients kurz und öffnet ihn wieder. Damit wird ein echter MQTT-Reconnect inklusive retained Replay angestoßen.
+- Ist der Client Socket geschlossen (Häkchen „Aktiv“ entfernt, die Anbindung ist stillgelegt), lässt der Knopf ihn geschlossen und schreibt einen Hinweis ins Meldungsfenster.
 - Das Bundle enthält alle gecachten `homeassistant/.../config` Topics sowie die dazu in den Configs referenzierten MQTT-Topics, sofern dafür Payloads im Cache vorhanden sind.
 - Der Session-Export beschränkt Discovery-Configs und exportierte Topic-Payloads auf Records der aktuellen MQTT-Session. Damit lassen sich stale Cache-Einträge für frische Fixture-Exporte gezielt ausblenden, ohne den Cache zu leeren.
 - Zusätzlich exportiert das Bundle Session-Informationen, Freshness (`is_current_session`) und eine normalisierte Liste referenzierter Runtime-Topics mit `status`, `primary_kind` und `kinds`.

@@ -109,6 +109,7 @@
       "MQTT data received (%ds ago)": "MQTT-Daten empfangen (vor %ds)",
       "Last MQTT data at %s (%s ago) – connection may be broken": "Letzte MQTT-Daten um %s (vor %s) – Verbindung evtl. unterbrochen",
       "A stale value right after Apply usually means a broken connection (wrong MQTT user/password or subscription).": "Ein alter Wert direkt nach „Anwenden\" deutet meist auf eine gestörte Verbindung (falscher MQTT-Benutzer/-Passwort oder Subscription).",
+      "Reconnect skipped: the Client Socket of the MQTT Client is closed. Set its check box \"Active\" to connect.": "Reconnect übersprungen: Der Client Socket des MQTT Clients ist geschlossen. Mit dem Häkchen „Aktiv“ dort wird die Verbindung aufgebaut.",
       "Broker socket connected": "Broker-Socket verbunden",
       "Broker socket not connected (status %d)": "Broker-Socket nicht verbunden (Status %d)",
       "Check host/port/network and the MQTT credentials of the MQTT Client.": "Host/Port/Netzwerk und die MQTT-Anmeldedaten des MQTT Clients prüfen.",

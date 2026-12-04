@@ -386,6 +386,13 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
         }
 
         $ioReconnect = $this->reconnectIoParent($ioParentId);
+        if (($ioReconnect['reason'] ?? '') === 'io_closed') {
+            // Kein Fehler und kein stiller Abbruch: Der Anwender soll sehen, warum der Knopf nichts tut.
+            $this->LogMessage(
+                $this->Translate('Reconnect skipped: the Client Socket of the MQTT Client is closed. Set its check box "Active" to connect.'),
+                KL_MESSAGE
+            );
+        }
         if (!($ioReconnect['supported'] ?? false)) {
             $this->debugExpert(__FUNCTION__, 'MQTT IO-Reconnect nicht möglich.', [
                 'MQTTParentID' => $mqttClientId,
@@ -1391,6 +1398,15 @@ class HomeAssistantMQTTDiscoverySplitter extends IPSModuleStrict
             return [
                 'supported' => false,
                 'reason' => 'open_property_missing'
+            ];
+        }
+
+        // Ein geschlossener Client Socket ist die Stilllegung der Anbindung (README, FAQ). Er bleibt geschlossen;
+        // bis build 274 öffnete der Knopf ihn. Test: check-discovery-reconnect-closed-io.php.
+        if ($configuration['Open'] === false) {
+            return [
+                'supported' => false,
+                'reason' => 'io_closed'
             ];
         }
 

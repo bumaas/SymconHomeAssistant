@@ -119,8 +119,20 @@ Eingeführt: 1.12 build 274.
 - Der Splitter setzt in `ApplyChanges` weiter erst 201 und dann den Befund (Hop-by-Hop). Ein stillgelegter Splitter
   meldet seinen Kindern bei jedem Übernehmen also 201 und gleich darauf 104. Nach dem Code stellt die zweite Meldung
   den Timer der verzögerten Übernahme neu, gemessen ist das nicht.
-- Am Kernel nicht gemessen: die Kette mit dem neuen Code (der Test stellt die gemessenen Status am Stub nach).
+- Gemessen am nuc mit dem neuen Code (04.12.2026 13:20; Client Socket, MQTT Client, Home Assistant Splitter mit 38
+  Kindern, daneben ein Discovery-Splitter mit 3 Kindern): Nach dem Schließen stand der Client Socket nach 7 ms auf
+  104, MQTT Client und Home Assistant Splitter nach 48 ms, 35 Kinder nach 1,3 s. Der Discovery-Splitter folgte nach
+  0,8 s (verzögerte Übernahme), seine zwei Geräte nach 1,7 s. Auf 102 blieben die beiden Konfiguratoren und zwei
+  Devices im Bundle-Modus. Bei 40 ms Abtastung zeigte kein Kind zwischendurch 201.
+- Nach dem Öffnen standen MQTT Client und Home Assistant Splitter nach 0,1 s auf 102, der Discovery-Splitter nach
+  0,9 s, seine Geräte nach 1,8 s. Die klassischen Kinder kamen einzeln zurück (jedes fragt Home Assistant ab), 27
+  von 38 nach 19 s, alle nach höchstens 29 s.
 - Test: `tests/check-parent-inactive-status.php`. Vor dem Fix 5 rote Prüfungen, danach 31 grün.
+- Knopf „MQTT-IO reconnecten“ (build 275, Code-Review 04.12.2026, Befund 1): `reconnectIoParent()` setzte `Open` am
+  Client Socket auf false und danach immer auf true. Ein Druck auf den Knopf hob die Stilllegung also auf. Jetzt
+  liest die Funktion `Open` vorher; ist der Client Socket geschlossen, bleibt er es (Grund `io_closed`) und das
+  Meldungsfenster nennt die Ursache. Test: `tests/check-discovery-reconnect-closed-io.php`, vor dem Fix 4 rote
+  Prüfungen, danach 10 grün.
 
 ### Parallele Aufrufe in einer Instanz
 
