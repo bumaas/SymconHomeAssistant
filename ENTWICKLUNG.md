@@ -731,6 +731,18 @@ Eingeführt: build 228.
   nichts durch. Ungeklärt ist, woher beim Anwender der letzte statestream-Empfang am 28.11. stammte.
   Test: `tests/check-selftest-base-topic-mismatch.php` (Fixture `selftest_basis_topic_abweichend_20261216.json` aus
   dem Debug des Anwenders, #312).
+- Keine Frist für den Hinweis (build 278, Review 17.12.2026, Befunde 1 und 2): build 277 wertete den Fund, sobald
+  unter `MQTTBaseTopic` fünf Minuten kein statestream kam. Das gab zwei falsche Fehler mit schädlichem Rat, beide
+  gelesen und im Test als angenommen markiert: Zustände eines Discovery-Geräts unter `homeassistant/<Domäne>/<id>/…`
+  bei richtigem `homeassistant/statestream` (Rat: auf `homeassistant` umstellen, dann bekommen die Geräte nichts),
+  und nach dem Umstellen von base_topic in HA die retained Topics unter dem alten Präfix, die jedes Neuverbinden
+  wieder bringt (Rat: die Korrektur zurücknehmen). Jetzt gilt der Fund nur, solange seit dem Start (Buffer, nicht das
+  Attribut) unter `MQTTBaseTopic` nichts vom statestream kam; ein MQTT Client bekommt bei richtigem Base-Topic beim
+  Verbinden sofort die retained Zustände. Der Fall des Anwenders bleibt erkannt, sein alter Empfang vom 28.11. stand
+  nur im Attribut. Verworfen: das Flag `Retain` auswerten (ob der MQTT Client es weiterreicht, ist nicht gemessen,
+  und gegen Geräte-Topics hilft es nicht), den Fund mit Zeitstempel verfallen lassen (Geräte melden laufend).
+  Grenze: Liegen unter dem Base-Topic des Splitters alte retained Topics eines früheren base_topic, gilt statestream
+  als angekommen und der Hinweis bleibt aus. Test: Teile 6 bis 8 von `check-selftest-base-topic-mismatch.php`.
 
 ## MQTT Discovery
 

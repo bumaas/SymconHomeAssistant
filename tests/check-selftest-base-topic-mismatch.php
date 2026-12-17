@@ -32,12 +32,12 @@ $neuerSplitter = static function (string $baseTopic): SplitterHarness {
     return $splitter;
 };
 
-$empfange = static function (SplitterHarness $ziel, string $topic, string $payload): void {
+$empfange = static function (SplitterHarness $ziel, string $topic, string $payload, bool $retain = false): void {
     neueAusfuehrung($ziel)->ReceiveData(json_encode([
         'DataID'           => HAIds::DATA_MQTT_RX,
         'PacketType'       => 3,
         'QualityOfService' => 0,
-        'Retain'           => false,
+        'Retain'           => $retain,
         'Topic'            => $topic,
         'Payload'          => bin2hex($payload),
     ], JSON_THROW_ON_ERROR));
@@ -136,6 +136,80 @@ pruefe(
     SplitterHarness::$pufferLesungen <= 2,
     'Eine Meldung unter dem abweichenden Base-Topic liest höchstens zwei Buffer',
     SplitterHarness::$pufferLesungen . ' GetBuffer'
+);
+
+// Der letzte statestream-Empfang liegt $sekunden zurück, im Buffer wie im Attribut (statestream meldet nur Änderungen,
+// fünf Minuten Stille sind laut Selbsttest normal).
+$altern = static function (SplitterHarness $s, int $sekunden): void {
+    $alt = time() - $sekunden;
+    $teile = explode('|', $s->puffer('StatestreamSeen'));
+    $teile[0] = (string)$alt;
+    $teile[1] = (string)$alt;
+    $s->rufe('SetBuffer', 'StatestreamSeen', implode('|', $teile));
+    $s->attributSetzen('LastStatestreamMessage', $alt . '|' . $s->rufe('getNormalizedBaseTopic'));
+};
+
+// Die statestream-Topics des Anwenders unter einem anderen base_topic, so wie mqtt_statestream sie dann veröffentlicht
+// (`<base_topic>/<domain>/<object_id>/state`). Angenommen: Von keiner Anlage liegt statestream unter einem
+// mehrstufigen base_topic vor.
+$umsetzen = static fn(string $topic, string $neueBasis): string => $neueBasis . substr($topic, strlen($haBase));
+
+// ---- Teil 6: richtiges Base-Topic unterhalb von homeassistant, ein Gerät meldet unter homeassistant/<Domäne>/ ----
+// Angenommen (Review 17.12.2026, Befund 1): Ein MQTT-Discovery-Gerät legt seinen Zustand unter dem Discovery-Präfix ab,
+// in derselben Form wie statestream; die Topics des Anwenders stehen hier für die Form. statestream kam unter dem
+// richtigen Base-Topic an und schweigt seit gut fünf Minuten. Bis zum Fix stand dann ein Fehler mit dem Rat, auf
+// homeassistant umzustellen; danach hätten Device und Entity nichts mehr bekommen.
+$geraet = $neuerSplitter($splitterBase);
+foreach ($fixture['statestream_meldungen'] as $meldung) {
+    $empfange($geraet, $umsetzen($meldung['topic'], $splitterBase), $meldung['payload'], true);
+}
+$altern($geraet, 1000);
+$empfange($geraet, $fixture['statestream_meldungen'][0]['topic'], $fixture['statestream_meldungen'][0]['payload']);
+$bericht = neueAusfuehrung($geraet)->RunSelfTest();
+pruefe(
+    !str_contains($bericht, 'mqtt_statestream arrives under'),
+    'Kam statestream unter dem richtigen Base-Topic an, löst ein Gerät unter homeassistant/<Domäne>/ keinen Vorschlag aus',
+    $bericht
+);
+pruefe(
+    str_contains($bericht, '✓ MQTT base topic: ' . $splitterBase),
+    'Die Zeile zum richtigen Base-Topic bleibt in Ordnung, auch wenn statestream gerade schweigt',
+    $bericht
+);
+
+// ---- Teil 7: Der Anwender folgt der zweiten Option und stellt base_topic in Home Assistant um ----
+// Angenommen (Review 17.12.2026, Befund 2): Die retained Topics unter dem alten base_topic bleiben am Broker liegen und
+// kommen bei jedem Neuverbinden wieder, neben denen unter dem neuen. Danach schweigt statestream eine Weile. Bis zum
+// Fix riet der Selbsttest dann, die Korrektur zurückzunehmen.
+$umgestellt = $neuerSplitter($splitterBase);
+foreach ($fixture['statestream_meldungen'] as $meldung) {
+    $empfange($umgestellt, $meldung['topic'], $meldung['payload'], true);
+    $empfange($umgestellt, $umsetzen($meldung['topic'], $splitterBase), $meldung['payload'], true);
+}
+$altern($umgestellt, 1000);
+foreach ($fixture['statestream_meldungen'] as $meldung) {
+    $empfange($umgestellt, $meldung['topic'], $meldung['payload'], true);
+}
+$bericht = neueAusfuehrung($umgestellt)->RunSelfTest();
+pruefe(
+    !str_contains($bericht, 'mqtt_statestream arrives under'),
+    'Alte retained Topics unter dem früheren base_topic lösen keinen Vorschlag aus, wenn statestream unter dem neuen ankommt',
+    $bericht
+);
+
+// ---- Teil 8: Lage des Anwenders mit altem Empfang aus dem Attribut ----
+// Sein Selbsttest zeigte „Letzte Daten von mqtt_statestream um 2026-11-28 14:44:01“: Das Attribut kennt einen alten
+// Empfang unter seinem Base-Topic, seit dem Neustart kam dort nichts. Der Fix darf den Hinweis dann nicht unterdrücken.
+$anwender = $neuerSplitter($splitterBase);
+$anwender->attributSetzen('LastStatestreamMessage', strtotime('2026-11-28 14:44:01') . '|' . $splitterBase);
+foreach ($fixture['statestream_meldungen'] as $meldung) {
+    $empfange($anwender, $meldung['topic'], $meldung['payload']);
+}
+$bericht = neueAusfuehrung($anwender)->RunSelfTest();
+pruefe(
+    preg_match('~^✗ [^\n]*mqtt_statestream arrives under "' . preg_quote($haBase, '~') . '"~m', $bericht) === 1,
+    'Ein alter Empfang aus dem Attribut verhindert den Hinweis nicht',
+    $bericht
 );
 
 ergebnis();

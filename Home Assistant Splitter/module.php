@@ -1629,7 +1629,7 @@ class HomeAssistantSplitter extends IPSModuleStrict
     {
         if ($baseTopic !== '') {
             $other = $this->GetBuffer(self::BUFFER_OTHER_STATESTREAM_BASE);
-            if ($other !== '' && $other !== $this->getNormalizedBaseTopic() && !$this->isStatestreamFresh()) {
+            if ($other !== '' && $other !== $this->getNormalizedBaseTopic() && !$this->hasStatestreamSinceStart()) {
                 return [[
                     'error',
                     sprintf($this->Translate('mqtt_statestream arrives under "%s", not under the MQTT base topic "%s"'), $other, $baseTopic),
@@ -1713,19 +1713,20 @@ class HomeAssistantSplitter extends IPSModuleStrict
         return [];
     }
 
+    // Kam seit dem letzten Start (Buffer, nicht das Attribut) unter MQTTBaseTopic etwas von statestream an? Dann passt
+    // das Base-Topic, auch wenn statestream gerade schweigt: Ein MQTT Client bekommt beim Verbinden alle retained
+    // Zustände. Eine Frist taugte nicht (Review 17.12.2026): Nach fünf Minuten Stille meldeten Zustände eines Geräts
+    // unter homeassistant/<Domäne>/ oder alte retained Topics nach dem Umstellen von base_topic einen Fehler.
+    private function hasStatestreamSinceStart(): bool
+    {
+        return (int)explode('|', $this->GetBuffer(self::BUFFER_STATESTREAM), 2)[0] > 0;
+    }
+
     /**
      * 6. Kommen MQTT-Daten an? (Aktualität, nicht nur Existenz)
      *
      * @return list<array{0: string, 1: string, 2?: string}>
      */
-    // Kam unter MQTTBaseTopic in den letzten SELFTEST_MQTT_RECENCY_SEC Sekunden etwas von statestream an?
-    private function isStatestreamFresh(): bool
-    {
-        $epoch = $this->readStatestreamState()['epoch'];
-        $age = time() - $epoch;
-        return $epoch > 0 && $age >= 0 && $age <= self::SELFTEST_MQTT_RECENCY_SEC;
-    }
-
     private function selfTestMqttRecency(): array
     {
         // Stillgelegt kommt nichts an, das ist dann keine Warnung.
