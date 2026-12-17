@@ -72,6 +72,8 @@
       "No MQTT data received yet": "Noch keine MQTT-Daten empfangen",
       "MQTT messages arrive, but none from mqtt_statestream": "MQTT-Meldungen kommen an, aber keine von mqtt_statestream",
       "The connection works. Check in Home Assistant that mqtt_statestream is enabled and that its base_topic is \"%s\" (MQTTBaseTopic).": "Die Verbindung steht. In Home Assistant prüfen, ob mqtt_statestream aktiv ist und sein base_topic „%s“ lautet (MQTTBaseTopic).",
+      "mqtt_statestream arrives under \"%s\", not under the MQTT base topic \"%s\"": "mqtt_statestream kommt unter „%s“ an, nicht unter dem MQTT-Basis-Topic „%s“",
+      "Enter \"%s\" as MQTT Base Topic, or set base_topic of mqtt_statestream in Home Assistant to \"%s\".": "Im Splitter „%s“ als MQTT Basis-Topic eintragen oder in Home Assistant das base_topic von mqtt_statestream auf „%s“ setzen.",
       "Last mqtt_statestream data at %s (%s ago), other MQTT messages still arrive": "Letzte Daten von mqtt_statestream um %s (vor %s), andere MQTT-Meldungen kommen weiter an",
       "The connection works. mqtt_statestream only reports changes, so gaps are normal. If values stay missing, check mqtt_statestream and its base_topic in Home Assistant.": "Die Verbindung steht. mqtt_statestream meldet nur Änderungen, Lücken sind normal. Bleiben Werte aus, in Home Assistant mqtt_statestream und dessen base_topic prüfen.",
       "Check that mqtt_statestream is enabled, the subscription covers the base topic, and base_topic matches MQTTBaseTopic.": "Prüfen: mqtt_statestream aktiv, Subscription deckt das Base-Topic ab, base_topic passt zu MQTTBaseTopic.",

@@ -267,6 +267,9 @@ Zahlen und Zitate gehören in die `ENTWICKLUNG.md`, Anwender und Anlagen in die 
   (`recordStatestreamMessage()`), dazu alle 60 s im Attribut `LastStatestreamMessage` (mit `@`). Wechselt
   `MQTTBaseTopic`, vergisst `ApplyChanges` den alten Stand (`forgetStatestreamOfOtherBaseTopic()`).
 - Test: `check-selftest-foreign-topics.php` (`pufferVerwerfen()`).
+- Statestream-förmige Topics unter einem anderen Base-Topic merkt `recordOtherStatestreamBase()` (Buffer
+  `StatestreamOtherBase`); ohne frischen statestream wird die Zeile zum Base-Topic ein Fehler mit Vorschlag, weil
+  Device und Entity sonst still nichts bekommen. Test: `check-selftest-base-topic-mismatch.php`.
 
 ## MQTT Discovery
 

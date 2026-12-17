@@ -1,0 +1,29 @@
+{
+    "anlass": "Ein Anwender, t/142973 #431 bis #435 (16.12.2026): Im Splitter stand MQTTBaseTopic homeassistant/statestream, Home Assistant veröffentlichte mqtt_statestream unter homeassistant, abonniert war homeassistant/#. Bis build 270 nahmen Device und Entity das Base-Topic aus dem ersten Abo des MQTT Client und bekamen ihre Werte, seit build 271/272 nehmen sie das des Splitters und bekommen nichts mehr. Der Selbsttest zeigte das Base-Topic mit ✓ und nur eine Warnung.",
+    "selbsttest_anwender": [
+        "✓ MQTT-Basis-Topic: homeassistant/statestream",
+        "⚠ Letzte Daten von mqtt_statestream um 2026-11-28 14:44:01 (vor 18d), andere MQTT-Meldungen kommen weiter an",
+        "• Empfangene Domänen: noch keine (seit letztem Neustart)",
+        "Fazit: 0 Fehler, 1 Warnung(en)."
+    ],
+    "quellen": {
+        "statestream": "Debug des Splitters vom Anwender (t/142973 #312, 14.07.2026, Zeilen „State-Topic empfangen“), Topic und Wert unverändert. Der Dump enthält ausschließlich homeassistant/sensor/<object_id>/state; die object_ids tragen keine persönlichen Angaben.",
+        "base_topic_splitter": "aus der Ausgabe des Selbsttests in t/142973 #435"
+    },
+    "base_topic_splitter": "homeassistant/statestream",
+    "base_topic_home_assistant": "homeassistant",
+    "statestream_meldungen": [
+        {
+            "topic": "homeassistant/sensor/bitshake_smartmeterreader_sgm_phase_angle_l2/state",
+            "payload": "186.0"
+        },
+        {
+            "topic": "homeassistant/sensor/smr_56_leistung_l3/state",
+            "payload": "90"
+        },
+        {
+            "topic": "homeassistant/sensor/zb_sd_40_wm_spannung/state",
+            "payload": "234.9"
+        }
+    ]
+}

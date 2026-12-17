@@ -718,6 +718,19 @@ Eingeführt: build 228.
 - Test: `tests/check-selftest-foreign-topics.php` (Fixture `selftest_fremde_topics_20261114.json`, Topics aus
   echten Mitschnitten; LinkTap aus einem Anwender-Bundle, Seriennummer ersetzt). Der `FensterRahmenTrait` kennt
   dafür `pufferVerwerfen()`.
+- Abweichendes Base-Topic (build 277): Ein Anwender (t/142973 #431 bis #435, 16.12.2026) hatte im Splitter
+  `homeassistant/statestream`, HA veröffentlichte unter `homeassistant`, abonniert war `homeassistant/#`. Der
+  Empfangsfilter des Splitters prüft nur die erste Ebene, die Meldungen kamen also an und zählten nicht als
+  statestream. Bis build 270 nahmen Device und Entity das Base-Topic aus dem ersten Abo des MQTT Client und bekamen
+  ihre Werte; seit build 271/272 nehmen sie das des Splitters und bekamen nichts mehr. Der Selbsttest zeigte
+  „✓ MQTT-Basis-Topic“ und nur „andere MQTT-Meldungen kommen weiter an“. Jetzt merkt `recordOtherStatestreamBase()`
+  das Präfix vor `<domain>/<object_id>/<attribut>` einer HA-Domäne (ohne `…/config` und `…/set`), und ohne frischen
+  statestream unter `MQTTBaseTopic` wird die Zeile zum Base-Topic ein Fehler mit Vorschlag. Kosten: nur Meldungen
+  in dieser Form lesen den Buffer, eine Discovery-Konfiguration keinen. Nicht erkennbar bleibt ein Base-Topic, das
+  schon in der ersten Ebene abweicht (`homeassistant_stream`, Fall t/142973 #381): Dann lässt der Empfangsfilter
+  nichts durch. Ungeklärt ist, woher beim Anwender der letzte statestream-Empfang am 28.11. stammte.
+  Test: `tests/check-selftest-base-topic-mismatch.php` (Fixture `selftest_basis_topic_abweichend_20261216.json` aus
+  dem Debug des Anwenders, #312).
 
 ## MQTT Discovery
 

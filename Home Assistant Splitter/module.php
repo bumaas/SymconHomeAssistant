@@ -59,6 +59,12 @@ class HomeAssistantSplitter extends IPSModuleStrict
     private const string ATTRIBUTE_LAST_STATESTREAM = 'LastStatestreamMessage';
     private const int LAST_STATESTREAM_PERSIST_SEC  = 60;
 
+    // Selbsttest: Base-Topic, unter dem Meldungen in der Form von statestream ankommen, die nicht unter
+    // MQTTBaseTopic liegen. Der Empfangsfilter prüft nur die erste Ebene: Steht im Splitter
+    // `homeassistant/statestream` und veröffentlicht HA unter `homeassistant` (oder umgekehrt), kommen die
+    // Meldungen an, zählen aber nicht. Device und Entity bekommen dann nichts (t/142973 #435, 16.12.2026).
+    private const string BUFFER_OTHER_STATESTREAM_BASE = 'StatestreamOtherBase';
+
     // Selbsttest: ab welchem Alter (Sekunden) der letzte MQTT-Empfang als "veraltet" gilt.
     private const int SELFTEST_MQTT_RECENCY_SEC = 300;
 
@@ -400,6 +406,8 @@ class HomeAssistantSplitter extends IPSModuleStrict
             $statestreamDomain = $this->getStatestreamDomain($topic);
             if ($statestreamDomain !== '') {
                 $this->recordStatestreamMessage($statestreamDomain);
+            } else {
+                $this->recordOtherStatestreamBase($topic);
             }
             if (str_ends_with($topic, '/state')) {
                 $state = $this->decodePayload((string)($data['Payload'] ?? ''));
@@ -679,6 +687,33 @@ class HomeAssistantSplitter extends IPSModuleStrict
             return '';
         }
         return $parts[0];
+    }
+
+    // Base-Topic eines Topics in der Form von statestream (`<base>/<domain>/<object_id>/<state|attribut>`) mit einer
+    // Domäne von Home Assistant, sonst ''. Nur für Meldungen, die getStatestreamDomain() unter MQTTBaseTopic nicht
+    // erkannt hat. Ausgenommen wie dort sind Discovery-Konfigurationen (`…/config`, auch mit node_id) und Befehle.
+    private function otherStatestreamBase(string $topic): string
+    {
+        $parts = explode('/', trim($topic, '/'));
+        $count = count($parts);
+        if ($count < 4 || in_array('', $parts, true)) {
+            return '';
+        }
+        $last = $parts[$count - 1];
+        if ($last === 'config' || $last === 'set' || !HADomainCatalog::isDomainSupported($parts[$count - 3])) {
+            return '';
+        }
+        return implode('/', array_slice($parts, 0, $count - 3));
+    }
+
+    // Heißer Pfad: Liest den Buffer nur, wenn das Topic die Form von statestream hat, und schreibt nur bei neuem Fund.
+    private function recordOtherStatestreamBase(string $topic): void
+    {
+        $base = $this->otherStatestreamBase($topic);
+        if ($base === '' || $this->GetBuffer(self::BUFFER_OTHER_STATESTREAM_BASE) === $base) {
+            return;
+        }
+        $this->SetBuffer(self::BUFFER_OTHER_STATESTREAM_BASE, $base);
     }
 
     // Das Base-Topic, wie es Empfangsfilter und Kinder verwenden: ohne Leerraum und ohne Schrägstriche am Rand.
@@ -1593,6 +1628,18 @@ class HomeAssistantSplitter extends IPSModuleStrict
     private function selfTestBaseTopic(string $baseTopic): array
     {
         if ($baseTopic !== '') {
+            $other = $this->GetBuffer(self::BUFFER_OTHER_STATESTREAM_BASE);
+            if ($other !== '' && $other !== $this->getNormalizedBaseTopic() && !$this->isStatestreamFresh()) {
+                return [[
+                    'error',
+                    sprintf($this->Translate('mqtt_statestream arrives under "%s", not under the MQTT base topic "%s"'), $other, $baseTopic),
+                    sprintf(
+                        $this->Translate('Enter "%s" as MQTT Base Topic, or set base_topic of mqtt_statestream in Home Assistant to "%s".'),
+                        $other,
+                        $baseTopic
+                    )
+                ]];
+            }
             return [['ok', sprintf($this->Translate('MQTT base topic: %s'), $baseTopic)]];
         }
         return [[
@@ -1671,6 +1718,14 @@ class HomeAssistantSplitter extends IPSModuleStrict
      *
      * @return list<array{0: string, 1: string, 2?: string}>
      */
+    // Kam unter MQTTBaseTopic in den letzten SELFTEST_MQTT_RECENCY_SEC Sekunden etwas von statestream an?
+    private function isStatestreamFresh(): bool
+    {
+        $epoch = $this->readStatestreamState()['epoch'];
+        $age = time() - $epoch;
+        return $epoch > 0 && $age >= 0 && $age <= self::SELFTEST_MQTT_RECENCY_SEC;
+    }
+
     private function selfTestMqttRecency(): array
     {
         // Stillgelegt kommt nichts an, das ist dann keine Warnung.
